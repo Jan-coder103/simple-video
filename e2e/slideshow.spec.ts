@@ -1,0 +1,240 @@
+import { test, expect, type Page } from "@playwright/test";
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+async function folder(page: Page, value: string) {
+  await page.locator("#folder-path").fill(value);
+  await page.getByRole("button", { name: "Go to path", exact: true }).click();
+  await expect(page.locator("#folder-path")).toHaveValue(value);
+  await page
+    .getByRole("button", { name: "Choose this folder", exact: true })
+    .click();
+}
+test("images workstation imports, numbers, clears prefix, persists, loops preview, exports and hands off", async ({
+  page,
+}) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "slideshow-ui-"));
+  const failures: string[] = [];
+  page.on("pageerror", (e) => failures.push(e.message));
+  try {
+    const source = path.join(root, "source.png"),
+      music = path.join(root, "music.mp3");
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=red:s=64x128",
+      "-frames:v",
+      "1",
+      source,
+    ]);
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=0.5",
+      "-c:a",
+      "libmp3lame",
+      music,
+    ]);
+    await page.goto("/");
+    await page.getByRole("button", { name: "New project" }).click();
+    await page.getByRole("button", { name: "16:9", exact: true }).click();
+    await page.getByRole("combobox", { name: "Resolution" }).selectOption("0");
+    await page.locator("#name").fill("Images project");
+    await page
+      .getByRole("button", { name: "Choose folder and create" })
+      .click();
+    await folder(page, root);
+    await expect(
+      page.getByRole("button", { name: "Normal editor", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Images to video edit", exact: true })
+      .click();
+    const go = page.getByRole("button", {
+      name: "Go — choose output folder and export",
+      exact: true,
+    });
+    await expect(go).toBeDisabled();
+    const buffer = await fs.readFile(source);
+    await page.getByLabel("Choose images", { exact: true }).setInputFiles(
+      ["10.png", "2.png", "1.png"].map((name) => ({
+        name,
+        mimeType: "image/png",
+        buffer,
+      })),
+    );
+    await expect(page.locator(".slideshow-card")).toHaveCount(3);
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await page.evaluate((bytes) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(
+        new File([new Uint8Array(bytes)], "4.png", { type: "image/png" }),
+      );
+      document.querySelector(".slideshow-grid")!.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    }, Array.from(buffer));
+    await expect(page.locator(".slideshow-card")).toHaveCount(4);
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    for (const name of ["10.png", "4.png", "2.png"])
+      await page
+        .getByRole("button", { name: `Order ${name}`, exact: true })
+        .click();
+    await expect(
+      page.getByRole("button", { name: "Order 4.png", exact: true }),
+    ).toContainText("2");
+    await page
+      .getByRole("button", { name: "Order 4.png", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Order 10.png", exact: true }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      page.getByRole("button", { name: "Order 4.png", exact: true }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      page.getByRole("button", { name: "Order 2.png", exact: true }),
+    ).toContainText("1");
+    await page
+      .getByRole("button", { name: "Reset order", exact: true })
+      .click();
+    await expect(
+      page.locator('.slideshow-image[aria-pressed="true"]'),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Order 2.png", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("button", { name: "Remove 1.png", exact: true })
+      .click();
+    await expect(page.locator(".slideshow-card")).toHaveCount(3);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.locator(".slideshow-card")).toHaveCount(4);
+    await page
+      .getByRole("button", { name: "Order 10.png", exact: true })
+      .focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Order 10.png", exact: true }),
+    ).toBeFocused();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await page
+      .getByRole("combobox", { name: "Time per image", exact: true })
+      .selectOption("1");
+    await page.getByLabel("Choose MP3", { exact: true }).setInputFiles(music);
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await expect(go).toBeEnabled();
+    // Reject oversized batches without partially importing them.
+    await page.getByLabel("Choose images", { exact: true }).setInputFiles(
+      Array.from({ length: 97 }, (_, i) => ({
+        name: `extra${i}.png`,
+        mimeType: "image/png",
+        buffer,
+      })),
+    );
+    await expect(page.getByRole("alert")).toContainText(
+      "up to 100 images total",
+    );
+    await expect(page.locator(".slideshow-card")).toHaveCount(4);
+    const projectPath = path.join(root, "Images project"),
+      manifest = path.join(projectPath, "project.simplevideo.json");
+    await page
+      .getByRole("button", { name: "Close project", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Open project", exact: true })
+      .click();
+    await folder(page, projectPath);
+    await expect(
+      page.getByRole("heading", { name: "Images to video edit", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Time per image" }),
+    ).toHaveValue("1");
+    await expect(
+      page.getByRole("button", { name: "Order 2.png", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.locator("[data-playback]").click();
+    await expect
+      .poll(
+        async () =>
+          Number(
+            await page
+              .getByRole("slider", { name: "Preview time" })
+              .inputValue(),
+          ),
+        { timeout: 15000 },
+      )
+      .toBeGreaterThan(2 * 30000);
+    await page.keyboard.press("Space");
+    await expect(page.locator("[data-playback]")).toHaveAttribute(
+      "aria-label",
+      "Play",
+    );
+    await page
+      .getByRole("combobox", { name: "Export file type" })
+      .selectOption("h264-mp4");
+    await page.locator("#output").fill("slideshow.mp4");
+    await go.click();
+    await folder(page, root);
+    await expect(page.locator("#export-status")).toContainText("Exported to", {
+      timeout: 45000,
+    });
+    const metadata = JSON.parse(
+      execFileSync(
+        "ffprobe",
+        [
+          "-v",
+          "error",
+          "-show_format",
+          "-of",
+          "json",
+          path.join(root, "slideshow.mp4"),
+        ],
+        { encoding: "utf8" },
+      ),
+    );
+    expect(Math.abs(Number(metadata.format.duration) - 4)).toBeLessThan(0.1);
+    const disk = JSON.parse(await fs.readFile(manifest, "utf8"));
+    expect(
+      disk.tracks[0].map(
+        (c: any) => disk.assets.find((a: any) => a.id === c.assetId).name,
+      ),
+    ).toEqual(["2.png", "1.png", "4.png", "10.png"]);
+    expect(disk.music.sourceOut).toBe(120000);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: "test-results/images-workstation.png",
+      fullPage: true,
+    });
+    await page
+      .getByRole("button", { name: "Open in normal editor", exact: true })
+      .click();
+    await expect(page.locator(".time-clip")).toHaveCount(4);
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    expect(
+      JSON.parse(await fs.readFile(manifest, "utf8")).slideshow,
+    ).toBeUndefined();
+    expect(failures).toEqual([]);
+  } finally {
+    await page.goto("about:blank");
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

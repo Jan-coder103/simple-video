@@ -1,0 +1,122 @@
+import { type Project, TICKS } from "./core";
+import {
+  buildSlideshow,
+  imageDurations,
+  orderedImages,
+  toggleImage,
+} from "./slideshow";
+import { mountExport } from "./export";
+type Context = {
+  project: Project;
+  commit: (p: Project) => void;
+  importFiles: (files: File[]) => Promise<void>;
+  busy: boolean;
+  api: (endpoint: string, body?: unknown, query?: string) => Promise<any>;
+  chooseFolder: () => Promise<string | null>;
+  url: (id: string) => string;
+};
+export function mountSlideshow(parent: Element, ctx: Context) {
+  const p = ctx.project,
+    settings = p.slideshow!,
+    images = p.assets.filter((a) => a.kind === "image");
+  parent.innerHTML = `<h1>Images to video edit</h1><p>Choose up to 100 images and an MP3. Click images in the order you want. Unnumbered images follow in filename order (2 before 10). Clicking number N clears numbers 1 through N, including N.</p><div class="slideshow-controls"><label class="file-label">＋ Choose images<input type="file" aria-label="Choose images" multiple accept=".png,.jpg,.jpeg,.avif"></label><label class="file-label">♫ Choose MP3<input type="file" aria-label="Choose MP3" accept=".mp3"></label><label>Time per image<select aria-label="Time per image"></select></label><button data-reset>Reset order</button></div><p data-summary></p><p data-music></p><p>Images fit inside the frame with black bars. Short music repeats; music always stops at the end of the video.</p><div class="slideshow-grid" aria-label="Image order"></div><div class="slideshow-export"></div>`;
+  const summary = parent.querySelector("[data-summary]")!;
+  summary.textContent = `${images.length} / 100 images · ${settings.selected.length} numbered · ${images.length * settings.seconds} seconds`;
+  const music = p.assets.find((a) => a.id === settings.musicId);
+  parent.querySelector("[data-music]")!.textContent = music
+    ? `Music: ${music.name} · ${(music.duration / TICKS).toFixed(2)} seconds`
+    : "Choose an MP3 before exporting.";
+  const select = parent.querySelector<HTMLSelectElement>("select")!;
+  for (const seconds of imageDurations)
+    select.add(
+      new Option(
+        `${seconds} ${seconds === 1 ? "second" : "seconds"}`,
+        String(seconds),
+        false,
+        seconds === settings.seconds,
+      ),
+    );
+  select.onchange = () =>
+    ctx.commit(
+      buildSlideshow({
+        ...p,
+        slideshow: { ...settings, seconds: Number(select.value) },
+      }),
+    );
+  const reset = parent.querySelector<HTMLButtonElement>("[data-reset]")!;
+  reset.onclick = () =>
+    ctx.commit(
+      buildSlideshow({ ...p, slideshow: { ...settings, selected: [] } }),
+    );
+  const inputs =
+    parent.querySelectorAll<HTMLInputElement>('input[type="file"]');
+  inputs[0].onchange = () =>
+    void ctx.importFiles(Array.from(inputs[0].files ?? []));
+  inputs[1].onchange = () =>
+    void ctx.importFiles(Array.from(inputs[1].files ?? []));
+  const grid = parent.querySelector(".slideshow-grid")!;
+  // Keep the grid stable in filename order; only the badges change on selection.
+  const sorted = [...images].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, "en", {
+        numeric: true,
+        sensitivity: "base",
+      }) || a.id.localeCompare(b.id),
+  );
+  const order = orderedImages(p);
+  for (const a of sorted) {
+    const card = document.createElement("div");
+    card.className = "slideshow-card";
+    const button = document.createElement("button");
+    const number = settings.selected.indexOf(a.id) + 1;
+    button.className = "slideshow-image";
+    button.setAttribute("aria-label", `Order ${a.name}`);
+    button.setAttribute("aria-pressed", String(number > 0));
+    button.disabled = ctx.busy;
+    const image = document.createElement("img");
+    image.src = ctx.url(a.id);
+    image.alt = a.name;
+    image.loading = "lazy";
+    const badge = document.createElement("span");
+    badge.className = number ? "order-badge selected" : "order-badge";
+    badge.textContent = number
+      ? String(number)
+      : `Next ${order.findIndex((v) => v.id === a.id) + 1}`;
+    button.append(image, badge);
+    button.onclick = () => ctx.commit(toggleImage(p, a.id));
+    const caption = document.createElement("small");
+    caption.textContent = a.name;
+    const remove = document.createElement("button");
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${a.name}`);
+    remove.disabled = ctx.busy;
+    remove.onclick = () =>
+      ctx.commit(
+        buildSlideshow({
+          ...p,
+          assets: p.assets.filter((v) => v.id !== a.id),
+          slideshow: {
+            ...settings,
+            selected: settings.selected.filter((id) => id !== a.id),
+          },
+        }),
+      );
+    card.append(button, caption, remove);
+    grid.append(card);
+  }
+  if (!images.length)
+    grid.textContent = "Drop images here, or use Choose images.";
+  for (const control of [select, reset, ...Array.from(inputs)])
+    control.disabled = ctx.busy;
+  mountExport(
+    parent.querySelector(".slideshow-export")!,
+    p,
+    ctx.api,
+    ctx.chooseFolder,
+    ctx.url,
+    {
+      ready: images.length > 0 && !!music && !ctx.busy,
+      startLabel: "Go — choose output folder and export",
+    },
+  );
+}

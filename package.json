@@ -1,0 +1,25 @@
+{
+  "name": "simple-video-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --import tsx server/index.ts",
+    "build": "tsc --noEmit && vite build",
+    "start": "NODE_ENV=production node --import tsx server/index.ts",
+    "test": "node --import tsx --test --test-isolation=none tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "benchmark": "node --import tsx scripts/benchmark.ts",
+    "benchmark:editor": "node --import tsx scripts/benchmark-editor.mjs",
+    "benchmark:export": "node --import tsx scripts/profile-export.ts"
+  },
+  "dependencies": {
+    "@types/node": "24.10.1",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "prettier": "3.6.2"
+  }
+}
