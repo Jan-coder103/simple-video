@@ -4,6 +4,7 @@ import { prepareDragPreview } from "./drag-preview";
 import { icon } from "./icons";
 import { buildSlideshow } from "./slideshow";
 import { mountSlideshow } from "./slideshow-ui";
+import { isBeatGrid, type BeatGrid } from "./slideshow-beats";
 import {
   updatePreviewProject,
   stopPreviewPreparation,
@@ -379,12 +380,14 @@ async function importFiles(files: FileList | File[]) {
     status = "Copying media: " + file.name;
     render();
     try {
-      const asset: Asset = await new Promise((resolve, reject) => {
+      const { beatGrid, ...asset } = await new Promise<
+        Asset & { beatGrid?: BeatGrid }
+      >((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         importRequest = xhr;
         xhr.open(
           "POST",
-          `/api/import?project=${history!.project.id}&name=${encodeURIComponent(file.name)}`,
+          `/api/import?project=${history!.project.id}&name=${encodeURIComponent(file.name)}${history!.project.slideshow?.beatSync && /\.mp3$/i.test(file.name) ? "&slideshowBeats=1" : ""}`,
         );
         xhr.setRequestHeader("x-app-token", token);
         xhr.upload.onprogress = (e) => {
@@ -421,7 +424,11 @@ async function importFiles(files: FileList | File[]) {
         )
           throw Error("Choose a still image or an audio-only MP3");
         if (asset.kind === "audio")
-          next.slideshow = { ...next.slideshow, musicId: asset.id };
+          next.slideshow = {
+            ...next.slideshow,
+            musicId: asset.id,
+            beatGrid: isBeatGrid(beatGrid) ? beatGrid : undefined,
+          };
         next = buildSlideshow(next);
       }
       history!.commit(next);
@@ -1032,8 +1039,65 @@ function render() {
     else mountExport(work, p, api, chooseFolder, context.url);
   }
 }
+let beatRequest: { project: string; music: string } | undefined;
+async function setBeatSync(enabled: boolean) {
+  const opening = history?.project;
+  const settings = opening?.slideshow;
+  if (!opening || !settings) return;
+  if (!enabled || settings.beatGrid || !settings.musicId) {
+    history!.commit(
+      buildSlideshow({
+        ...opening,
+        slideshow: { ...settings, beatSync: enabled },
+      }),
+    );
+    changed();
+    return;
+  }
+  const request = { project: opening.id, music: settings.musicId };
+  beatRequest = request;
+  render();
+  let grid: BeatGrid | undefined;
+  try {
+    await save();
+    if (
+      history?.project.id !== request.project ||
+      history.project.slideshow?.musicId !== request.music
+    )
+      return;
+    const analysis: unknown = await api(
+      "slideshow-beats",
+      undefined,
+      "asset=" + encodeURIComponent(request.music),
+    );
+    if (isBeatGrid(analysis)) grid = analysis;
+  } catch {
+    // The workstation remains usable with fixed timings if analysis fails.
+  } finally {
+    if (beatRequest === request) {
+      beatRequest = undefined;
+      const latest = history?.project;
+      const slideshow = latest?.slideshow;
+      if (
+        latest?.id === request.project &&
+        slideshow?.musicId === request.music
+      ) {
+        history!.commit(
+          buildSlideshow({
+            ...latest,
+            slideshow: { ...slideshow, beatSync: true, beatGrid: grid },
+          }),
+        );
+        changed();
+      } else render();
+    }
+  }
+}
+
 function renderSlideshow() {
   const p = history!.project;
+  const analyzing =
+    beatRequest?.project === p.id && beatRequest.music === p.slideshow?.musicId;
   app.classList.remove("editor-mode", "sound-mode");
   app.innerHTML = `<header><span class="brand">${brand}</span><strong>${esc(p.name)}</strong><span role="status">${esc(status)}</span><div id="history"></div></header><div class="notice" role="alert"></div><main class="slideshow-workspace"></main><footer>${p.width} × ${p.height} · 30 fps <span>${esc(folder)}</span></footer>`;
   mountNotice();
@@ -1046,7 +1110,7 @@ function renderSlideshow() {
       changed();
     },
     controls,
-  ).disabled = !!pendingImports;
+  ).disabled = !!pendingImports || analyzing;
   button(
     "Redo",
     () => {
@@ -1054,7 +1118,7 @@ function renderSlideshow() {
       changed();
     },
     controls,
-  ).disabled = !!pendingImports;
+  ).disabled = !!pendingImports || analyzing;
   button("Save", save, controls);
   if (pendingImports)
     button(
@@ -1078,7 +1142,7 @@ function renderSlideshow() {
       await save();
     },
     controls,
-  ).disabled = !!pendingImports;
+  ).disabled = !!pendingImports || analyzing;
   button(
     "Close project",
     async () => {
@@ -1089,11 +1153,12 @@ function renderSlideshow() {
       }
     },
     controls,
-  ).disabled = !!pendingImports;
+  ).disabled = !!pendingImports || analyzing;
   app.ondragover = (e) => e.preventDefault();
   app.ondrop = (e) => {
     e.preventDefault();
-    if (e.dataTransfer?.files.length) void importFiles(e.dataTransfer.files);
+    if (!analyzing && e.dataTransfer?.files.length)
+      void importFiles(e.dataTransfer.files);
   };
   mountSlideshow(app.querySelector("main")!, {
     project: p,
@@ -1108,7 +1173,9 @@ function renderSlideshow() {
           ?.focus({ preventScroll: true });
     },
     importFiles: (files) => importFiles(files),
-    busy: !!pendingImports,
+    busy: !!pendingImports || analyzing,
+    analyzing,
+    setBeatSync,
     api,
     chooseFolder,
     url: (id) => `/api/media?project=${p.id}&asset=${id}&token=${token}`,
@@ -1145,7 +1212,12 @@ window.addEventListener("keydown", (e) => {
   }
   if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
-    if (pendingImports) return;
+    if (
+      pendingImports ||
+      (beatRequest?.project === history.project.id &&
+        beatRequest.music === history.project.slideshow?.musicId)
+    )
+      return;
     e.shiftKey ? history.redo() : history.undo();
     changed();
   }

@@ -5,6 +5,7 @@ import {
   type PreviewRequest,
 } from "../src/preview-plan";
 import { waveform, proxy } from "./derived";
+import { analyzeBeatFile } from "./beat-analysis";
 import { Conversions } from "./conversion";
 import { Registry } from "./registry";
 import { Jobs } from "./jobs";
@@ -371,7 +372,11 @@ const server = http.createServer(async (req, res) => {
         reply(res, { ok: true });
         return;
       }
-      if (u.pathname === "/api/waveform" || u.pathname === "/api/proxy") {
+      if (
+        ["/api/waveform", "/api/proxy", "/api/slideshow-beats"].includes(
+          u.pathname,
+        )
+      ) {
         const p = await store.read(),
           a = p.assets.find((a) => a.id === u.searchParams.get("asset"));
         if (!a) throw Error("Save media before preparing previews");
@@ -381,7 +386,17 @@ const server = http.createServer(async (req, res) => {
         const cache = path.join(store.folder, ".cache", path.basename(a.path));
         await fs.mkdir(cache, { recursive: true });
         await safe(store.folder, path.relative(store.folder, cache));
-        if (u.pathname === "/api/waveform") {
+        if (u.pathname === "/api/slideshow-beats") {
+          if (
+            req.method !== "GET" ||
+            a.kind !== "audio" ||
+            !a.audio ||
+            p.slideshow?.musicId !== a.id ||
+            !/\.mp3$/i.test(a.name)
+          )
+            throw Error("Choose an MP3 in Images to video edit");
+          reply(res, await analyzeBeatFile(file, cache));
+        } else if (u.pathname === "/api/waveform") {
           if (!a.audio) {
             reply(res, []);
             return;
@@ -493,7 +508,37 @@ const server = http.createServer(async (req, res) => {
           await pipeline(req, createWriteStream(target, { flags: "wx" }));
           const metadata = await probe(target);
           if (req.aborted || res.destroyed) throw Error("Import canceled");
-          reply(res, { ...metadata, id: assetId, name, path: relative });
+          let beatGrid;
+          if (
+            ext === ".mp3" &&
+            metadata.kind === "audio" &&
+            u.searchParams.get("slideshowBeats") === "1"
+          ) {
+            try {
+              await fs.mkdir(path.join(store.folder, ".cache"), {
+                recursive: true,
+              });
+              await safe(store.folder, ".cache");
+              const cacheRelative = path.join(
+                ".cache",
+                path.basename(relative),
+              );
+              const cache = path.join(store.folder, cacheRelative);
+              await fs.mkdir(cache, { recursive: true });
+              await safe(store.folder, cacheRelative);
+              beatGrid = await analyzeBeatFile(target, cache);
+            } catch {
+              // An analysis error must not reject an otherwise valid audio import.
+            }
+          }
+          if (req.aborted || res.destroyed) throw Error("Import canceled");
+          reply(res, {
+            ...metadata,
+            id: assetId,
+            name,
+            path: relative,
+            beatGrid,
+          });
         } catch (e) {
           await fs.rm(target, { force: true });
           throw e;

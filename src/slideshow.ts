@@ -1,9 +1,12 @@
 import { newClip, TICKS, validate, type Project, type Asset } from "./core";
+import { slideshowFrames, type BeatGrid } from "./slideshow-beats";
 export const imageDurations = [0.5, 1, 2, 3, 5] as const;
 export type Slideshow = {
   seconds: number;
   selected: string[];
   musicId?: string;
+  beatSync?: boolean;
+  beatGrid?: BeatGrid;
 };
 export function orderedImages(p: Project): Asset[] {
   const images = p.assets.filter((a) => a.kind === "image");
@@ -33,11 +36,17 @@ export function buildSlideshow(p: Project): Project {
   const n = structuredClone(p),
     s = n.slideshow!;
   const images = orderedImages(n);
+  const edges = slideshowFrames(
+    images.length,
+    s.seconds,
+    s.beatSync && s.musicId ? s.beatGrid : undefined,
+  );
+  const frameTicks = TICKS / 30;
   n.tracks = [
     images.map((a, i) => ({
       ...newClip(a),
-      start: i * s.seconds * TICKS,
-      imageDuration: s.seconds * TICKS,
+      start: edges[i] * frameTicks,
+      imageDuration: (edges[i + 1] - edges[i]) * frameTicks,
     })),
     [],
     [],
@@ -50,7 +59,7 @@ export function buildSlideshow(p: Project): Project {
           assetId: audio.id,
           start: 0,
           sourceIn: 0,
-          sourceOut: images.length * s.seconds * TICKS,
+          sourceOut: edges.at(-1)! * frameTicks,
           loop: true,
           volume: 1,
           muted: false,

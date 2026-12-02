@@ -238,3 +238,109 @@ test("images workstation imports, numbers, clears prefix, persists, loops previe
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("beat sync analyzes an MP3, persists, falls back on replacement and hands off exact cuts", async ({
+  page,
+}) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "slideshow-beat-ui-"));
+  const ffmpeg = (filter: string, file: string, args: string[] = []) =>
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      filter,
+      ...args,
+      file,
+    ]);
+  try {
+    const source = path.join(root, "still.png");
+    const music = path.join(root, "clicks.mp3");
+    const noBeat = path.join(root, "tone.mp3");
+    ffmpeg("color=red:s=64x64", source, ["-frames:v", "1"]);
+    ffmpeg(
+      "aevalsrc=if(gte(t\\,0.27)*lt(mod(t-0.27\\,0.5)\\,0.04)\\,0.8*sin(2*PI*920*t)\\,0):s=44100:d=2.4",
+      music,
+      ["-c:a", "libmp3lame"],
+    );
+    ffmpeg("sine=frequency=440:duration=2.4", noBeat, ["-c:a", "libmp3lame"]);
+    await page.goto("/");
+    await page.getByRole("button", { name: "New project" }).click();
+    await page.getByRole("button", { name: "16:9", exact: true }).click();
+    await page.getByRole("combobox", { name: "Resolution" }).selectOption("0");
+    await page.locator("#name").fill("Beat project");
+    await page
+      .getByRole("button", { name: "Choose folder and create" })
+      .click();
+    await folder(page, root);
+    await page
+      .getByRole("button", { name: "Images to video edit", exact: true })
+      .click();
+
+    const sync = page.getByRole("checkbox", { name: "Sync to beat" });
+    const beatStatus = page.locator("[data-beat-status]");
+    await expect(sync).toBeDisabled();
+    const images = await fs.readFile(source);
+    await page
+      .getByLabel("Choose images", { exact: true })
+      .setInputFiles(
+        ["1.png", "2.png", "3.png", "4.png"].map((name) => ({
+          name,
+          mimeType: "image/png",
+          buffer: images,
+        })),
+      );
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await page
+      .getByRole("combobox", { name: "Time per image" })
+      .selectOption("1");
+    await page.getByLabel("Choose MP3").setInputFiles(music);
+    await expect(sync).toBeEnabled();
+    await sync.check();
+    await expect(beatStatus).toContainText("Beat sync on");
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    const projectPath = path.join(root, "Beat project");
+    const manifest = path.join(projectPath, "project.simplevideo.json");
+    const read = async () => JSON.parse(await fs.readFile(manifest, "utf8"));
+    const starts = (disk: Awaited<ReturnType<typeof read>>) =>
+      disk.tracks[0].map((c: { start: number }) => c.start);
+    const synced = starts(await read());
+    expect(synced).not.toEqual([0, 30000, 60000, 90000]);
+
+    await page
+      .getByRole("button", { name: "Close project", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Open project", exact: true })
+      .click();
+    await folder(page, projectPath);
+    await expect(sync).toBeChecked();
+    await expect(beatStatus).toContainText("Beat sync on");
+
+    await page.getByLabel("Choose MP3").setInputFiles(noBeat);
+    await expect(beatStatus).toContainText("Using the fixed time preset");
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    expect(starts(await read())).toEqual([0, 30000, 60000, 90000]);
+
+    await page.getByLabel("Choose MP3").setInputFiles(music);
+    await expect(beatStatus).toContainText("Beat sync on");
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    expect(starts(await read())).toEqual(synced);
+    await sync.uncheck();
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    expect(starts(await read())).toEqual([0, 30000, 60000, 90000]);
+    await sync.check();
+    await page
+      .getByRole("button", { name: "Open in normal editor", exact: true })
+      .click();
+    await expect(page.locator(".time-clip")).toHaveCount(4);
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    const handedOff = await read();
+    expect(handedOff.slideshow).toBeUndefined();
+    expect(starts(handedOff)).toEqual(synced);
+  } finally {
+    await page.goto("about:blank");
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

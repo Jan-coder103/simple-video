@@ -131,11 +131,21 @@ export async function exportProject(
           : "");
       // AVIF can use a one-second time base; reset it before repeating stills.
       // Otherwise frame timestamps round down and overlays disappear early.
+      const frameTicks = TICKS / 30;
+      const frameAlignedStill =
+        a.kind === "image" &&
+        c.start % frameTicks === 0 &&
+        (c.start + duration(c)) % frameTicks === 0;
+      // Use frame numbers rather than floating-point timestamps at still cuts.
+      const enable = frameAlignedStill
+        ? `gte(round(t*30),${c.start / frameTicks})*lt(round(t*30),${(c.start + duration(c)) / frameTicks})`
+        : `gte(t,${start})*lt(t,${end})`;
+      const ptsOffset = a.kind === "image" ? String(c.start) : `${start}/TB`;
       filters.push(
-        `[${i}:v]${a.kind === "image" ? "loop=loop=-1:size=1:start=0,settb=1/30000,setpts=N*1000," : ""}trim=start=0:duration=${(duration(c) * c.speed) / TICKS},setpts=(PTS-STARTPTS)/${c.speed}+${start}/TB,format=rgba,crop=${g.sw}:${g.sh}:${g.sx}:${g.sy}:exact=1,scale=${g.w}:${g.h},setsar=1${colorFilter(c.color)}${visualFades}[v${i}]`,
+        `[${i}:v]${a.kind === "image" ? "loop=loop=-1:size=1:start=0,settb=1/30000,setpts=N*1000," : ""}trim=start=0:duration=${(duration(c) * c.speed) / TICKS},setpts=(PTS-STARTPTS)/${c.speed}+${ptsOffset},format=rgba,crop=${g.sw}:${g.sh}:${g.sx}:${g.sy}:exact=1,scale=${g.w}:${g.h},setsar=1${colorFilter(c.color)}${visualFades}[v${i}]`,
       );
       filters.push(
-        `[${base}][v${i}]overlay=x=${g.x}:y=${g.y}:format=rgb:enable='gte(t,${start})*lt(t,${end})':eof_action=pass[b${i}]`,
+        `[${base}][v${i}]overlay=x=${g.x}:y=${g.y}:format=rgb:enable='${enable}':eof_action=pass[b${i}]`,
       );
       base = `b${i}`;
       if (a.audio && !c.muted) {
