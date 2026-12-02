@@ -10,9 +10,73 @@ import {
 } from "../server/beat-analysis";
 import { exportProject, probe, run, runBytes } from "../server/media";
 import { Store } from "../server/storage";
-import { createProject, projectDuration, TICKS, validate } from "../src/core";
+import {
+  createProject,
+  projectDuration,
+  TICKS,
+  validate,
+  removeAsset,
+  History,
+} from "../src/core";
 import { buildSlideshow } from "../src/slideshow";
-import { slideshowFrames, type BeatGrid } from "../src/slideshow-beats";
+import {
+  isBeatGrid,
+  slideshowFrames,
+  type BeatGrid,
+} from "../src/slideshow-beats";
+
+test("rejects malformed saved beat grids and safely falls back to fixed cuts", () => {
+  const grid: BeatGrid = {
+    loopSeconds: 2.4,
+    beats: [0.2, 0.7, 1.2, 1.7].map((time) => ({ time, strength: 1 })),
+  };
+  const p = createProject("Beat validation", 32, 32);
+  p.assets.push({
+    id: "song",
+    name: "song.mp3",
+    path: "media/song.mp3",
+    kind: "audio",
+    duration: 72000,
+    width: 0,
+    height: 0,
+    audio: true,
+  });
+  p.slideshow = {
+    seconds: 1,
+    selected: [],
+    musicId: "song",
+    beatSync: true,
+    beatGrid: grid,
+  };
+  assert.doesNotThrow(() => validate(p));
+  for (const invalid of [
+    null,
+    { ...grid, loopSeconds: 541 },
+    { ...grid, loopSeconds: 0 },
+    { ...grid, beats: [null] },
+    { ...grid, beats: [...grid.beats].reverse() },
+    { ...grid, beats: [grid.beats[0], grid.beats[0]] },
+    { ...grid, beats: [{ time: 2.4, strength: 1 }] },
+    { ...grid, beats: [{ time: -1, strength: 1 }] },
+    { ...grid, beats: [{ time: 0.2, strength: 1.1 }] },
+    { ...grid, beats: [{ time: NaN, strength: 1 }] },
+  ]) {
+    assert.equal(isBeatGrid(invalid), false);
+    assert.deepEqual(
+      slideshowFrames(3, 1, invalid as BeatGrid),
+      [0, 30, 60, 90],
+    );
+    const n = structuredClone(p);
+    n.slideshow!.beatGrid = invalid as BeatGrid;
+    assert.throws(() => validate(n), /Invalid images to video settings/);
+  }
+  const history = new History(p);
+  history.commit(removeAsset(history.project, "song"));
+  assert.equal(history.project.slideshow!.beatGrid, undefined);
+  assert.equal(history.project.slideshow!.musicId, undefined);
+  history.undo();
+  assert.deepEqual(history.project.slideshow!.beatGrid, grid);
+});
 
 function clickTrack(period: number, phase: number) {
   return Float32Array.from({ length: 10 * sampleRate }, (_, i) => {
@@ -172,6 +236,26 @@ test("real FFmpeg MP3 analysis, cache, save/reopen and rendered beat cut frames"
       ]),
     );
     assert.ok(Math.abs(Number(audio.streams[0].duration) - 3) < 0.04);
+
+    // A replacement file must invalidate the old rhythm, even at the same path.
+    await run("ffmpeg", [
+      "-y",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=2.4",
+      "-c:a",
+      "libmp3lame",
+      source,
+    ]);
+    const first = analyzeBeatFile(source, root);
+    const concurrent = analyzeBeatFile(source, root);
+    assert.equal(first, concurrent);
+    const replaced = await first;
+    assert.deepEqual(replaced.beats, []);
+    assert.deepEqual(await analyzeBeatFile(source, root), replaced);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
