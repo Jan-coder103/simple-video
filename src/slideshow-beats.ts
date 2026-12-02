@@ -1,0 +1,99 @@
+export type BeatGrid = {
+  loopSeconds: number;
+  beats: { time: number; strength: number }[];
+};
+
+export const MAX_BEAT_ANALYSIS_SECONDS = 540;
+export const MAX_BEATS = 2800;
+
+export function isBeatGrid(value: unknown): value is BeatGrid {
+  if (!value || typeof value !== "object") return false;
+  const { loopSeconds, beats } = value as BeatGrid;
+  return (
+    Number.isFinite(loopSeconds) &&
+    loopSeconds >= 0 &&
+    loopSeconds <= MAX_BEAT_ANALYSIS_SECONDS &&
+    Array.isArray(beats) &&
+    beats.length <= MAX_BEATS &&
+    (!beats.length || loopSeconds >= 1.8) &&
+    beats.every(
+      (b, i) =>
+        !!b &&
+        Number.isFinite(b.time) &&
+        b.time >= 0 &&
+        b.time < loopSeconds &&
+        (!i || b.time > beats[i - 1].time) &&
+        Number.isFinite(b.strength) &&
+        b.strength >= 0 &&
+        b.strength <= 1,
+    )
+  );
+}
+
+/** Pick ordered frame boundaries. Fixed cuts are candidates where no beat fits. */
+export function slideshowFrames(
+  count: number,
+  seconds: number,
+  grid?: BeatGrid,
+) {
+  const step = Math.round(seconds * 30),
+    end = count * step;
+  const fixed = Array.from({ length: count + 1 }, (_, i) => i * step);
+  if (count < 2 || !isBeatGrid(grid) || grid.beats.length < 4) return fixed;
+
+  const accents = new Map<number, number>();
+  for (let loop = 0; loop * grid.loopSeconds < end / 30; loop++) {
+    for (const b of grid.beats) {
+      const frame = Math.round((loop * grid.loopSeconds + b.time) * 30);
+      if (frame > 0 && frame < end)
+        accents.set(frame, Math.max(b.strength, accents.get(frame) ?? 0));
+    }
+  }
+
+  type Choice = { frame: number; cost: number; previous: number };
+  const maxShift = Math.min(24, Math.max(6, Math.round(step * 0.45)));
+  const minHold = Math.ceil(step * 0.5),
+    maxHold = Math.floor(step * 1.65);
+  const rows: Choice[][] = [[{ frame: 0, cost: 0, previous: -1 }]];
+  for (let i = 1; i <= count; i++) {
+    const wanted = fixed[i],
+      last = i === count;
+    const prev = rows[i - 1],
+      row: Choice[] = [];
+    for (
+      let f = last ? end : Math.max(1, wanted - maxShift);
+      f <= (last ? end : Math.min(end - 1, wanted + maxShift));
+      f++
+    ) {
+      const strength = accents.get(f);
+      if (f !== wanted && strength === undefined) continue;
+      const base = last
+        ? 0
+        : strength === undefined
+          ? 1
+          : (0.55 * Math.abs(f - wanted)) / maxShift - 0.4 * strength;
+      let cost = Infinity,
+        previous = -1;
+      for (let j = 0; j < prev.length; j++) {
+        const hold = f - prev[j].frame;
+        if (hold < minHold || hold > maxHold) continue;
+        const candidate =
+          prev[j].cost + base + 0.3 * ((hold - step) / step) ** 2;
+        if (candidate < cost) {
+          cost = candidate;
+          previous = j;
+        }
+      }
+      if (previous !== -1) row.push({ frame: f, cost, previous });
+    }
+    rows.push(row);
+  }
+  let j = 0;
+  for (let i = count; i >= 1; i--) {
+    const choice = rows[i][j];
+    if (!choice) return fixed;
+    fixed[i] = choice.frame;
+    j = choice.previous;
+  }
+  return fixed;
+}

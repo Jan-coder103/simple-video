@@ -1,4 +1,5 @@
 import type { Slideshow } from "./slideshow";
+import { isBeatGrid } from "./slideshow-beats";
 import { validateColor, type ColorCorrection } from "./color";
 export const TICKS = 30000;
 export type Asset = {
@@ -89,6 +90,8 @@ export function validate(p: Project): Project {
     const s = p.slideshow;
     if (
       ![0.5, 1, 2, 3, 5].includes(s.seconds) ||
+      (s.beatSync !== undefined && typeof s.beatSync !== "boolean") ||
+      (s.beatGrid !== undefined && (!s.musicId || !isBeatGrid(s.beatGrid))) ||
       !Array.isArray(s.selected) ||
       new Set(s.selected).size !== s.selected.length ||
       p.assets.filter((a) => a.kind === "image").length > 100 ||
@@ -460,7 +463,10 @@ export function removeAsset(p: Project, id: string): Project {
     n.slideshow.selected = n.slideshow.selected.filter(
       (selected) => selected !== id,
     );
-    if (n.slideshow.musicId === id) delete n.slideshow.musicId;
+    if (n.slideshow.musicId === id) {
+      delete n.slideshow.musicId;
+      delete n.slideshow.beatGrid;
+    }
   }
   return validate(n);
 }

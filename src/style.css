@@ -1215,6 +1215,12 @@ dialog canvas {
 .slideshow-controls label {
   margin: 0;
 }
+.slideshow-controls .slideshow-beat-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+}
 .slideshow-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
