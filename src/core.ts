@@ -1,3 +1,4 @@
+import { isCaptions, type Captions } from "./captions";
 import type { Slideshow } from "./slideshow";
 import { isBeatGrid } from "./slideshow-beats";
 import { validateColor, type ColorCorrection } from "./color";
@@ -43,6 +44,7 @@ export type Project = {
   assets: Asset[];
   tracks: Clip[][];
   music?: Music | null;
+  captions?: Captions;
 };
 export function createProject(
   name: string,
@@ -106,6 +108,8 @@ export function validate(p: Project): Project {
     )
       throw Error("Invalid images to video settings");
   }
+  if (p.captions !== undefined && !isCaptions(p.captions))
+    throw Error("Invalid automatic subtitles");
   const ids = new Set<string>();
   for (const a of p.assets) {
     if (

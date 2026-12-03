@@ -1878,3 +1878,34 @@ header #history .fullscreen-toggle {
   margin: 0;
   padding: 0;
 }
+
+.caption-panel {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #46545f;
+  border-radius: 12px;
+}
+.caption-panel h2 {
+  margin-top: 0;
+}
+.caption-options {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.caption-options label {
+  margin: 0;
+}
+.caption-options input[type="number"] {
+  width: 7em;
+}
+.caption-panel [data-caption-review] {
+  margin-top: 10px;
+}
+.caption-panel [data-caption-review] label {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}

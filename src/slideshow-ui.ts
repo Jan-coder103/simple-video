@@ -16,6 +16,7 @@ type Context = {
   api: (endpoint: string, body?: unknown, query?: string) => Promise<any>;
   chooseFolder: () => Promise<string | null>;
   url: (id: string) => string;
+  mountCaptions: (parent: Element) => void;
 };
 export function mountSlideshow(parent: Element, ctx: Context) {
   const p = ctx.project,
@@ -123,15 +124,13 @@ export function mountSlideshow(parent: Element, ctx: Context) {
     grid.textContent = "Drop images here, or use Choose images.";
   for (const control of [select, reset, ...Array.from(inputs)])
     control.disabled = ctx.busy;
-  mountExport(
-    parent.querySelector(".slideshow-export")!,
-    p,
-    ctx.api,
-    ctx.chooseFolder,
-    ctx.url,
-    {
-      ready: images.length > 0 && !!music && !ctx.busy,
-      startLabel: "Go — choose output folder and export",
-    },
-  );
+  const exportPanel = parent.querySelector(".slideshow-export")!;
+  const captionPanel = document.createElement("div");
+  captionPanel.className = "slideshow-captions";
+  exportPanel.before(captionPanel);
+  ctx.mountCaptions(captionPanel);
+  mountExport(exportPanel, p, ctx.api, ctx.chooseFolder, ctx.url, {
+    ready: images.length > 0 && !!music && !ctx.busy,
+    startLabel: "Go — choose output folder and export",
+  });
 }

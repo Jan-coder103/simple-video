@@ -83,6 +83,10 @@ Optional `Music.loop` permits the source-out endpoint to exceed the original aud
 
 Validation includes sequence/prefix deselection, all duration presets, persistence and validation, native pixel-order/black-bar checks, audible repeated MP3 and long-MP3 trimming, and a complete 100-image native export at synthetic 16×16 dimensions. The Firefox workflow covers the new choice, imports, ordering, limits, save/reopen, playback across short music repeats, export and normal-editor handoff. The 100-image fixture verifies functionality, not full-resolution performance.
 
+## Automatic subtitles
+
+A shared optional project overlay stores timed words, source choice and style. Normal projects can generate captions from the edited clip audio or the soundtrack; the image workstation uses its generated soundtrack timeline. FFmpeg renders only the selected audio locally and whisper.cpp tiny returns token timestamps; the editor groups these into words and short caption lines. The preview draws each frame from the same timeline state that produces the native FFmpeg ASS overlay. Captions persist after saving or opening the sequence in the normal editor, and can be exported separately as SRT.
+
 ## Code and runtime architecture
 
 | Module                                                                         | Responsibility                                                                                                          |

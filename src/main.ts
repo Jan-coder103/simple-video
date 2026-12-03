@@ -1,3 +1,10 @@
+import { mountCaptions } from "./caption-ui";
+import {
+  DEFAULT_CAPTION_STYLE,
+  isCaptions,
+  type CaptionSource,
+  type Captions,
+} from "./captions";
 import { mountFullscreen } from "./fullscreen";
 import { setStartBackground } from "./start-background";
 import { prepareDragPreview } from "./drag-preview";
@@ -50,11 +57,17 @@ let history: History | null = null,
   firstDirty = 0,
   saveRetries = 0,
   dragged: { asset?: string; clip?: string } | null = null;
-async function api(endpoint: string, body?: unknown, query = "") {
+async function api(
+  endpoint: string,
+  body?: unknown,
+  query = "",
+  signal?: AbortSignal,
+) {
   const r = await fetch(
     `/api/${endpoint}${history ? "?project=" + history.project.id + (query ? "&" + query : "") : query ? "?" + query : ""}`,
     {
       method: body === undefined ? "GET" : "POST",
+      signal,
       headers: {
         "x-app-token": token,
         ...(body instanceof File ? {} : { "Content-Type": "application/json" }),
@@ -430,6 +443,8 @@ async function importFiles(files: FileList | File[]) {
             beatGrid: isBeatGrid(beatGrid) ? beatGrid : undefined,
           };
         next = buildSlideshow(next);
+        if (asset.kind === "audio" && next.captions?.source === "music")
+          next.captions = { ...next.captions, words: [] };
       }
       history!.commit(next);
       changed();
@@ -590,6 +605,80 @@ function chooseWorkstation(data: Parameters<typeof activate>[0]) {
 function converter() {
   mountConverter(app, start, api, chooseFolder, token);
 }
+let subtitleRequest: { id: string; abort: AbortController } | undefined;
+let subtitleNotice: { id: string; text: string } | undefined;
+function captionControls(parent: Element, p: Project, busy = false) {
+  mountCaptions(parent, p, {
+    pending: subtitleRequest?.id === p.id,
+    status: subtitleNotice?.id === p.id ? subtitleNotice.text : "",
+    busy: busy || !!subtitleRequest,
+    commit: (captions) => {
+      if (history?.project.id !== p.id) return;
+      history.commit({ ...history.project, captions });
+      changed();
+    },
+    cancel: () => subtitleRequest?.id === p.id && subtitleRequest.abort.abort(),
+    generate: (options) => void generateSubtitles(options),
+  });
+}
+
+async function generateSubtitles(options: {
+  source: CaptionSource;
+  language: "auto" | "de" | "en";
+}) {
+  const project = history?.project;
+  if (!project || subtitleRequest) return;
+  const request = { id: project.id, abort: new AbortController() };
+  subtitleRequest = request;
+  subtitleNotice = undefined;
+  render();
+  try {
+    const data = await api(
+      "auto-subtitles",
+      { project, ...options },
+      "",
+      request.abort.signal,
+    );
+    if (!history || history.project.id !== project.id) return;
+    if (history.project.revision !== project.revision) {
+      subtitleNotice = {
+        id: project.id,
+        text: "The project changed. Generate subtitles again to match the current edit.",
+      };
+      return;
+    }
+    const captions: unknown = {
+      source: options.source,
+      style: project.captions?.style ?? DEFAULT_CAPTION_STYLE,
+      words: data.words,
+    };
+    if (!isCaptions(captions)) throw Error("Unexpected subtitle data.");
+    if (!captions.words.length) {
+      subtitleNotice = {
+        id: project.id,
+        text: "No speech was recognized. Try a clearer recording or choose the audio language.",
+      };
+      return;
+    }
+    history.commit({ ...history.project, captions });
+    subtitleNotice = {
+      id: project.id,
+      text: `Subtitles added (${captions.words.length} words).`,
+    };
+    changed();
+  } catch (e) {
+    subtitleNotice = {
+      id: project.id,
+      text: request.abort.signal.aborted
+        ? "Subtitle generation canceled."
+        : (e as Error).message,
+    };
+  } finally {
+    if (subtitleRequest === request) subtitleRequest = undefined;
+    if (history?.project.id === project.id) render();
+  }
+}
+
 function render() {
   disposeTimeline?.();
   disposeTimeline = undefined;
@@ -742,6 +831,8 @@ function render() {
     async () => {
       await save();
       if (status === "Saved") {
+        if (subtitleRequest?.id === history?.project.id)
+          subtitleRequest?.abort.abort();
         history = null;
         start();
       }
@@ -752,6 +843,7 @@ function render() {
     "Import files",
     "Cut and edit",
     "Sound and music",
+    "Subtitles",
     "Export",
   ]) {
     const b = button(
@@ -1036,7 +1128,15 @@ function render() {
     };
     if (tab === "Cut and edit") disposeTimeline = mountEditor(work, context);
     else if (tab === "Sound and music") mountSound(work, context);
-    else mountExport(work, p, api, chooseFolder, context.url);
+    else if (tab === "Subtitles") {
+      captionControls(work, p, !!pendingImports);
+      if (p.tracks.some((track) => track.length) || p.music) {
+        const preview = document.createElement("div");
+        preview.className = "caption-preview";
+        work.append(preview);
+        mountPreview(preview, p, context.url);
+      }
+    } else mountExport(work, p, api, chooseFolder, context.url);
   }
 }
 let beatRequest: { project: string; music: string } | undefined;
@@ -1148,6 +1248,8 @@ function renderSlideshow() {
     async () => {
       await save();
       if (status === "Saved") {
+        if (subtitleRequest?.id === history?.project.id)
+          subtitleRequest?.abort.abort();
         history = null;
         start();
       }
@@ -1179,6 +1281,8 @@ function renderSlideshow() {
     api,
     chooseFolder,
     url: (id) => `/api/media?project=${p.id}&asset=${id}&token=${token}`,
+    mountCaptions: (parent) =>
+      captionControls(parent, p, !!pendingImports || analyzing),
   });
 }
 window.addEventListener("keydown", (e) => {
