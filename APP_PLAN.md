@@ -71,6 +71,8 @@ The fixed conservative mix gain derives from the maximum sum of overlapping unmu
 
 ## Images to video workstation
 
+The cut comparison previews the same bounded excerpt with a temporary slideshow snapshot. Three optional cut profiles use different beat scoring and hold tolerances; applying a style commits it once. The photo grid outro stores frame-quantized reveal times and tile rectangles on the generated project. Canvas preview and native export use the same fill crop and plan, including after normal-editor handoff.
+
 Implemented 1 December 2026. Project creation offers Normal editor or Images to video edit after the project folder is created. Existing projects reopen their saved workstation directly.
 
 The workstation imports up to 100 still images and one active MP3 using the existing streaming, validation, project-owned media, autosave and recovery path. It offers 0.5/1/2/3/5-second presets, a stable filename-sorted grid, explicit click-order badges, final-position badges for remaining images, removal, reset and undo/redo. Clicking selection N removes the selected prefix through N inclusive. Remaining selected images renumber; unselected images follow in natural filename order. Images fit with black bars.

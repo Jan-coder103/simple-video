@@ -512,7 +512,8 @@ const server = http.createServer(async (req, res) => {
           if (
             ext === ".mp3" &&
             metadata.kind === "audio" &&
-            u.searchParams.get("slideshowBeats") === "1"
+            (u.searchParams.get("slideshowBeats") === "1" ||
+              req.headers["x-slideshow-outro"] === "1")
           ) {
             try {
               await fs.mkdir(path.join(store.folder, ".cache"), {

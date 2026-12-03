@@ -3,6 +3,72 @@ export type BeatGrid = {
   beats: { time: number; strength: number }[];
 };
 
+export type CutVariant = "calm" | "dynamic" | "strong";
+
+export function isCutVariant(value: unknown): value is CutVariant {
+  return value === "calm" || value === "dynamic" || value === "strong";
+}
+
+type CutProfile = {
+  shiftRatio: number;
+  minShift: number;
+  maxShift: number;
+  minHold: number;
+  maxHold: number;
+  distanceCost: number;
+  strengthBonus: number;
+  holdCost: number;
+  minStrength: number;
+};
+
+const defaultProfile: CutProfile = {
+  shiftRatio: 0.45,
+  minShift: 6,
+  maxShift: 24,
+  minHold: 0.5,
+  maxHold: 1.65,
+  distanceCost: 0.55,
+  strengthBonus: 0.4,
+  holdCost: 0.3,
+  minStrength: 0,
+};
+
+const profiles: Record<CutVariant, CutProfile> = {
+  calm: {
+    ...defaultProfile,
+    shiftRatio: 0.24,
+    minShift: 3,
+    maxShift: 12,
+    minHold: 0.72,
+    maxHold: 1.28,
+    distanceCost: 0.85,
+    strengthBonus: 0.15,
+    holdCost: 2,
+    minStrength: 0.1,
+  },
+  dynamic: {
+    ...defaultProfile,
+    shiftRatio: 0.64,
+    minShift: 8,
+    maxShift: 36,
+    minHold: 0.42,
+    maxHold: 1.8,
+    distanceCost: 0.36,
+    strengthBonus: 0.65,
+    holdCost: 0.12,
+    minStrength: 0.1,
+  },
+  strong: {
+    ...defaultProfile,
+    shiftRatio: 0.6,
+    minShift: 7,
+    maxShift: 34,
+    distanceCost: 0.5,
+    strengthBonus: 0.5,
+    minStrength: 0.72,
+  },
+};
+
 export const MAX_BEAT_ANALYSIS_SECONDS = 540;
 export const MAX_BEATS = 2800;
 
@@ -35,15 +101,18 @@ export function slideshowFrames(
   count: number,
   seconds: number,
   grid?: BeatGrid,
+  variant?: CutVariant,
 ) {
   const step = Math.round(seconds * 30),
     end = count * step;
   const fixed = Array.from({ length: count + 1 }, (_, i) => i * step);
   if (count < 2 || !isBeatGrid(grid) || grid.beats.length < 4) return fixed;
 
+  const profile = variant ? profiles[variant] : defaultProfile;
   const accents = new Map<number, number>();
   for (let loop = 0; loop * grid.loopSeconds < end / 30; loop++) {
     for (const b of grid.beats) {
+      if (b.strength < profile.minStrength) continue;
       const frame = Math.round((loop * grid.loopSeconds + b.time) * 30);
       if (frame > 0 && frame < end)
         accents.set(frame, Math.max(b.strength, accents.get(frame) ?? 0));
@@ -51,9 +120,12 @@ export function slideshowFrames(
   }
 
   type Choice = { frame: number; cost: number; previous: number };
-  const maxShift = Math.min(24, Math.max(6, Math.round(step * 0.45)));
-  const minHold = Math.ceil(step * 0.5),
-    maxHold = Math.floor(step * 1.65);
+  const maxShift = Math.min(
+    profile.maxShift,
+    Math.max(profile.minShift, Math.round(step * profile.shiftRatio)),
+  );
+  const minHold = Math.max(1, Math.ceil(step * profile.minHold)),
+    maxHold = Math.floor(step * profile.maxHold);
   const rows: Choice[][] = [[{ frame: 0, cost: 0, previous: -1 }]];
   for (let i = 1; i <= count; i++) {
     const wanted = fixed[i],
@@ -71,14 +143,15 @@ export function slideshowFrames(
         ? 0
         : strength === undefined
           ? 1
-          : (0.55 * Math.abs(f - wanted)) / maxShift - 0.4 * strength;
+          : (profile.distanceCost * Math.abs(f - wanted)) / maxShift -
+            profile.strengthBonus * strength;
       let cost = Infinity,
         previous = -1;
       for (let j = 0; j < prev.length; j++) {
         const hold = f - prev[j].frame;
         if (hold < minHold || hold > maxHold) continue;
         const candidate =
-          prev[j].cost + base + 0.3 * ((hold - step) / step) ** 2;
+          prev[j].cost + base + profile.holdCost * ((hold - step) / step) ** 2;
         if (candidate < cost) {
           cost = candidate;
           previous = j;

@@ -390,6 +390,8 @@ async function importFiles(files: FileList | File[]) {
           `/api/import?project=${history!.project.id}&name=${encodeURIComponent(file.name)}${history!.project.slideshow?.beatSync && /\.mp3$/i.test(file.name) ? "&slideshowBeats=1" : ""}`,
         );
         xhr.setRequestHeader("x-app-token", token);
+        if (history!.project.slideshow?.photoGrid && /\.mp3$/i.test(file.name))
+          xhr.setRequestHeader("x-slideshow-outro", "1");
         xhr.upload.onprogress = (e) => {
           status = e.lengthComputable
             ? `Copying ${file.name}: ${Math.round((e.loaded / e.total) * 100)}%`
@@ -1161,8 +1163,14 @@ function renderSlideshow() {
       void importFiles(e.dataTransfer.files);
   };
   mountSlideshow(app.querySelector("main")!, {
+    refresh: render,
     project: p,
     commit: (next) => {
+      if (
+        history?.project.id !== p.id ||
+        history.project.revision !== p.revision
+      )
+        return;
       const focused = document.activeElement?.getAttribute("aria-label");
       session.playing = false;
       history!.commit(next);

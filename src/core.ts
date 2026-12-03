@@ -1,6 +1,8 @@
 import type { Slideshow } from "./slideshow";
 import { isBeatGrid } from "./slideshow-beats";
 import { validateColor, type ColorCorrection } from "./color";
+import { isPhotoOutro, type PhotoOutro } from "./photo-outro";
+import { isCutVariant } from "./slideshow-beats";
 export const TICKS = 30000;
 export type Asset = {
   id: string;
@@ -38,6 +40,7 @@ export type Project = {
   width: number;
   height: number;
   fps: 30;
+  photoOutro?: PhotoOutro;
   revision: number;
   arrangementLocked: boolean;
   assets: Asset[];
@@ -92,6 +95,12 @@ export function validate(p: Project): Project {
       ![0.5, 1, 2, 3, 5].includes(s.seconds) ||
       (s.beatSync !== undefined && typeof s.beatSync !== "boolean") ||
       (s.beatGrid !== undefined && (!s.musicId || !isBeatGrid(s.beatGrid))) ||
+      (s.cutVariant !== undefined && !isCutVariant(s.cutVariant)) ||
+      (s.photoGrid !== undefined && typeof s.photoGrid !== "boolean") ||
+      (s.featuredPhotoId !== undefined &&
+        !p.assets.some(
+          (a) => a.id === s.featuredPhotoId && a.kind === "image",
+        )) ||
       !Array.isArray(s.selected) ||
       new Set(s.selected).size !== s.selected.length ||
       p.assets.filter((a) => a.kind === "image").length > 100 ||
@@ -124,6 +133,15 @@ export function validate(p: Project): Project {
       throw Error("Invalid asset");
     ids.add(a.id);
   }
+  if (
+    p.photoOutro !== undefined &&
+    (!isPhotoOutro(p.photoOutro, p.width, p.height) ||
+      p.photoOutro.tiles.some(
+        (tile) =>
+          !p.assets.some((a) => a.id === tile.assetId && a.kind === "image"),
+      ))
+  )
+    throw Error("Invalid photo grid outro");
   const clips = new Set();
   for (const track of p.tracks) {
     let end = 0;
@@ -454,12 +472,15 @@ export function snapTick(
 
 export function removeAsset(p: Project, id: string): Project {
   const n = structuredClone(p);
+  if (n.photoOutro?.tiles.some((tile) => tile.assetId === id))
+    delete n.photoOutro;
   n.assets = n.assets.filter((a) => a.id !== id);
   n.tracks = n.tracks.map((track) =>
     track.filter((clip) => clip.assetId !== id),
   );
   if (n.music?.assetId === id) n.music = null;
   if (n.slideshow) {
+    if (n.slideshow.featuredPhotoId === id) delete n.slideshow.featuredPhotoId;
     n.slideshow.selected = n.slideshow.selected.filter(
       (selected) => selected !== id,
     );

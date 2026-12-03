@@ -61,6 +61,10 @@ Choose **Open project** and select that project subfolder to reopen it. The fold
 
 ## Turn images into a video
 
+Use **Compare cuts** to preview Calm, Dynamic and Strong beats on the same excerpt (up to 10 seconds, starting at or near the current playhead). The comparison does not change the project until you apply a style. All three keep the same image order and runtime. If the soundtrack has no reliable beat grid, the preview uses fixed timing.
+
+Enable **Photo grid outro** to reveal up to nine project photos in the final seconds, with a larger featured photo. The start follows a strong nearby beat when available; the grid does not extend the video. The same grid and reveal timing appear in preview and export, and are kept on handoff to the normal editor.
+
 After creating a project folder, choose **Images to video edit**.
 
 1. Choose or drop up to **100 still AVIF, JPEG, or PNG images**. Add images in multiple batches, and use Remove to take an image out. A batch that would exceed 100 images, contains unsupported extensions, or includes more than one MP3 is rejected before upload. Media decoding failures are reported per file; successfully decoded files remain imported.
