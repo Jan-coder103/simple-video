@@ -1,3 +1,11 @@
+import {
+  CAPTION_FONT,
+  CAPTION_HIGHLIGHT,
+  captionPageAt,
+  captionPages,
+  captionState,
+  captionY,
+} from "./captions";
 import { icon } from "./icons";
 import {
   preparedSource,
@@ -57,6 +65,7 @@ export function mountPreview(
   let endTick = 0;
   let startTick = 0;
   let projectGain = 1;
+  let subtitles: ReturnType<typeof captionPages> = [];
   function setSnapshot(next: Project) {
     p = structuredClone(next);
     for (const track of p.tracks) track.sort((a, b) => a.start - b.start);
@@ -65,6 +74,9 @@ export function mountPreview(
     endTick = Math.max(0, Math.min(total, options.range?.to ?? total));
     startTick = Math.max(0, Math.min(endTick, options.range?.from ?? 0));
     projectGain = mixGain(p);
+    subtitles = p.captions
+      ? captionPages(p.captions, p.width, p.height, (endTick * 1000) / TICKS)
+      : [];
   }
   setSnapshot(p);
   const canvas = document.createElement("canvas");
@@ -506,6 +518,35 @@ export function mountPreview(
     string,
     { canvas: HTMLCanvasElement; key: string }
   >();
+  function drawSubtitles(tick: number) {
+    if (!p.captions) return;
+    const frameMs = (Math.floor(tick / (TICKS / 30)) * 1000) / 30;
+    const page = captionPageAt(subtitles, frameMs);
+    if (!page) return;
+    const style = p.captions.style;
+    const pieces = captionState(page, style.animation, frameMs);
+    ctx.save();
+    ctx.font = `bold ${page.size}px "${CAPTION_FONT}", Arial, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, page.size * 0.13);
+    ctx.strokeStyle = "#000";
+    let x =
+      (p.width -
+        ctx.measureText(page.words.map((w) => w.text).join(" ")).width) /
+      2;
+    const y = captionY(style.position, p.height, page.size);
+    for (const [i, piece] of pieces.entries()) {
+      if (!piece.text) continue;
+      ctx.fillStyle = piece.active ? CAPTION_HIGHLIGHT : "#fff";
+      ctx.strokeText(piece.text, x, y);
+      ctx.fillText(piece.text, x, y);
+      x += ctx.measureText(page.words[i].text + " ").width;
+    }
+    ctx.restore();
+  }
+
   function draw(canRender = true) {
     const tick = Math.min(session.playhead, Math.max(0, endTick - 1));
     options.onPosition?.(session.playhead);
@@ -704,6 +745,7 @@ export function mountPreview(
       }
     }
     updateTransformBoxes(framing);
+    if (!framing) drawSubtitles(tick);
     if (previewErrors.size)
       time.textContent =
         "Preview unavailable for " +

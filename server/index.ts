@@ -1,3 +1,8 @@
+import {
+  CAPTION_LANGUAGES,
+  transcribeProject,
+  type CaptionLanguage,
+} from "./transcription";
 import { targetById } from "./formats";
 import { Previews } from "./previews";
 import {
@@ -33,6 +38,7 @@ const registry = new Registry(
 );
 await registry.load();
 let thumbnailQueue = Promise.resolve();
+let captionRequest: AbortController | undefined;
 const jobs = new Jobs();
 const encoderList = await run("ffmpeg", ["-hide_banner", "-encoders"]).catch(
   () => "",
@@ -287,6 +293,39 @@ const server = http.createServer(async (req, res) => {
       const id = u.searchParams.get("project") || "";
       const store = stores.get(id);
       if (!store) throw Error("Open a project first");
+      if (u.pathname === "/api/auto-subtitles" && req.method === "POST") {
+        const body = await json(req);
+        if (captionRequest)
+          throw Error("Subtitle generation is already running.");
+        const project = validate(body.project);
+        if (project.id !== id) throw Error("Project mismatch");
+        const source = body.source;
+        if (
+          (source !== "clips" && source !== "music") ||
+          (project.slideshow && source !== "music")
+        )
+          throw Error("Invalid subtitle audio source");
+        if (!CAPTION_LANGUAGES.includes(body.language))
+          throw Error("Invalid subtitle language");
+        const controller = new AbortController();
+        captionRequest = controller;
+        res.once("close", () => controller.abort());
+        try {
+          const words = await transcribeProject(
+            project,
+            source,
+            body.language as CaptionLanguage,
+            (name) => safe(store.folder, name),
+            controller.signal,
+          );
+          if (!res.destroyed) reply(res, { words });
+        } catch (e) {
+          if (!res.destroyed) throw e;
+        } finally {
+          captionRequest = undefined;
+        }
+        return;
+      }
       if (u.pathname === "/api/restore-backup") {
         const body = await json(req);
         if (!Number.isInteger(body.revision) || body.revision < 0)

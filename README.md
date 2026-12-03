@@ -78,6 +78,16 @@ After creating a project folder, choose **Images to video edit**.
 
 The workstation, imported media, duration, and selected order autosave with the project and return when reopening its folder. **Open in normal editor** hands the generated sequence and repeating soundtrack to Cut and edit, retaining the current image timing, order, and any applied drop effects. The handoff is saved; Undo can restore the workstation before making further changes. Removed/replaced media copies remain in the project folder; ordinary saves do not delete source files.
 
+## Automatic subtitles
+
+In the normal editor, open **Subtitles** and choose audio from the edited clips or the soundtrack. In **Images to video edit**, the **Automatic subtitles** controls use its MP3 soundtrack, including trims and loops. For best results, use spoken audio rather than sung lyrics. **Generate subtitles** inserts an editable timeline overlay with timed words. Choose font size, top/center/bottom placement, and either **Highlight current word** or **Typewriter**. Wording can be corrected under **Review subtitle text**. The resulting overlay is saved with the project, follows the normal-editor handoff and is burned into exports. **Download SRT** saves the plain timed text separately. Regenerate after changing the timing of the spoken material.
+
+Optional one-time setup:
+- Install [whisper.cpp 1.8.6 or newer](https://github.com/ggml-org/whisper.cpp) and add its `whisper-cli` executable to your PATH, or set `SIMPLEVIDEO_WHISPER_BIN` to the executable path before starting Simple Video. The feature is optional; the rest of the app does not require the executable.
+- The first transcription downloads the official multilingual `ggml-tiny.bin` (about 75 MiB) into the local state directory and verifies its SHA-256. To install fully offline, download the verified model separately and set `SIMPLEVIDEO_WHISPER_MODEL` to its path. No footage or audio is uploaded.
+- Exporting a video with subtitles requires an FFmpeg build with the `ass` filter (libass). The preview and SRT download do not require libass. DejaVu Sans is preferred for both; your system can substitute a font if it is missing.
+- The generator supports projects up to 30 minutes. Word timing is estimated, especially for fast speech and songs.
+
 ## Import and arrange
 
 Import files with the file picker or drag and drop. Files stream into project-owned `media/` copies; each import shows progress and can be canceled. Unsupported files fail independently. A successfully imported asset can be reused as multiple independent clips.

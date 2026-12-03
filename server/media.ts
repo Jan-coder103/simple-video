@@ -1,3 +1,7 @@
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import { captionPages } from "../src/captions";
+import { captionsAss } from "./caption-render";
 import { targetById, encodingArgs } from "./formats";
 import { colorFilter } from "../src/color";
 import { PHOTO_OUTRO_COLOR, photoCrop } from "../src/photo-outro";
@@ -6,6 +10,8 @@ import { spawn } from "node:child_process";
 import {
   TICKS,
   type Asset,
+  type Clip,
+  type Music,
   type Project,
   duration,
   projectDuration,
@@ -87,6 +93,25 @@ export async function probe(
     audio,
   };
 }
+export function clipAudioFilter(input: number, c: Clip, out: string) {
+  const end = duration(c) / TICKS;
+  const fades =
+    (c.audioFadeIn ? `,afade=t=in:st=0:d=${c.audioFadeIn / TICKS}` : "") +
+    (c.audioFadeOut
+      ? `,afade=t=out:st=${end - c.audioFadeOut / TICKS}:d=${c.audioFadeOut / TICKS}`
+      : "");
+  return `[${input}:a]atrim=start=0:duration=${(c.sourceOut - c.sourceIn) / TICKS},asetpts=PTS-STARTPTS,aresample=48000,asetrate=48000*${c.speed},aresample=48000,volume=${c.volume}${fades},adelay=${Math.round((c.start * 1000) / TICKS)}:all=1[${out}]`;
+}
+
+export function musicAudioFilter(input: number, m: Music, out: string) {
+  const end = (m.sourceOut - m.sourceIn) / TICKS;
+  const fades =
+    (m.audioFadeIn ? `,afade=t=in:st=0:d=${m.audioFadeIn / TICKS}` : "") +
+    (m.audioFadeOut
+      ? `,afade=t=out:st=${end - m.audioFadeOut / TICKS}:d=${m.audioFadeOut / TICKS}`
+      : "");
+  return `[${input}:a]atrim=duration=${end},asetpts=PTS-STARTPTS,aresample=48000,volume=${m.volume}${fades},adelay=${Math.round((m.start * 1000) / TICKS)}:all=1[${out}]`;
+}
 export async function exportProject(
   p: Project,
   folder: string,
@@ -115,7 +140,7 @@ export async function exportProject(
 
       if (a.kind !== "image" && c.sourceIn)
         args.push("-ss", String(c.sourceIn / TICKS));
-      args.push("-i", path.join(folder, a.path));
+      args.push("-i", path.resolve(folder, a.path));
       const start = c.start / TICKS,
         end = (c.start + duration(c)) / TICKS;
       const g = geometry(p, c, a);
@@ -125,11 +150,6 @@ export async function exportProject(
           : "") +
         (c.videoFadeOut
           ? `,fade=t=out:st=${end - c.videoFadeOut / TICKS}:d=${c.videoFadeOut / TICKS}:alpha=1`
-          : "");
-      const audioFades =
-        (c.audioFadeIn ? `,afade=t=in:st=0:d=${c.audioFadeIn / TICKS}` : "") +
-        (c.audioFadeOut
-          ? `,afade=t=out:st=${duration(c) / TICKS - c.audioFadeOut / TICKS}:d=${c.audioFadeOut / TICKS}`
           : "");
       // AVIF can use a one-second time base; reset it before repeating stills.
       // Otherwise frame timestamps round down and overlays disappear early.
@@ -151,9 +171,7 @@ export async function exportProject(
       );
       base = `b${i}`;
       if (a.audio && !c.muted) {
-        filters.push(
-          `[${i}:a]atrim=start=0:duration=${(c.sourceOut - c.sourceIn) / TICKS},asetpts=PTS-STARTPTS,aresample=48000,asetrate=48000*${c.speed},aresample=48000,volume=${c.volume}${audioFades},adelay=${Math.round(start * 1000)}:all=1[a${i}]`,
-        );
+        filters.push(clipAudioFilter(i, c, "a" + i));
         sounds.push(`[a${i}]`);
       }
       i++;
@@ -208,16 +226,9 @@ export async function exportProject(
       "-ss",
       String(m.sourceIn / TICKS),
       "-i",
-      path.join(folder, a.path),
+      path.resolve(folder, a.path),
     );
-    const musicFades =
-      (m.audioFadeIn ? `,afade=t=in:st=0:d=${m.audioFadeIn / TICKS}` : "") +
-      (m.audioFadeOut
-        ? `,afade=t=out:st=${(m.sourceOut - m.sourceIn - m.audioFadeOut) / TICKS}:d=${m.audioFadeOut / TICKS}`
-        : "");
-    filters.push(
-      `[${i}:a]atrim=duration=${(m.sourceOut - m.sourceIn) / TICKS},asetpts=PTS-STARTPTS,aresample=48000,volume=${m.volume}${musicFades},adelay=${Math.round((m.start / TICKS) * 1000)}:all=1[amusic]`,
-    );
+    filters.push(musicAudioFilter(i, m, "amusic"));
     sounds.push("[amusic]");
     i++;
   }
@@ -254,38 +265,73 @@ export async function exportProject(
     );
   else
     filters.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${total}[audio]`);
-  args.push(
-    "-filter_complex_threads",
-    "1",
-    "-filter_complex",
-    filters.join(";"),
-    "-map",
-    `[${base}]`,
-    "-map",
-    "[audio]",
-    "-t",
-    String(total),
-    "-pix_fmt",
-    "yuv420p",
-    ...encodingArgs(output, options.quality, true),
-    "-r",
-    "30",
-    "-progress",
-    "pipe:1",
-    "-nostats",
-    target,
-  );
-  await runFfmpeg(args, options);
+  let captionDir: string | undefined;
+  try {
+    if (
+      p.captions &&
+      captionPages(p.captions, p.width, p.height, total * 1000).length
+    ) {
+      captionDir = await fs.mkdtemp(path.join(os.tmpdir(), "simplevideo-ass-"));
+      await fs.writeFile(
+        path.join(captionDir, "captions.ass"),
+        captionsAss(p.captions, p.width, p.height, total * 1000),
+      );
+      filters.push(`[${base}]ass=filename=captions.ass[captioned]`);
+      base = "captioned";
+    }
+    args.push(
+      "-filter_complex_threads",
+      "1",
+      "-filter_complex",
+      filters.join(";"),
+      "-map",
+      `[${base}]`,
+      "-map",
+      "[audio]",
+      "-t",
+      String(total),
+      "-pix_fmt",
+      "yuv420p",
+      ...encodingArgs(output, options.quality, true),
+      "-r",
+      "30",
+      "-progress",
+      "pipe:1",
+      "-nostats",
+      path.resolve(target),
+    );
+    try {
+      await runFfmpeg(args, { ...options, cwd: captionDir });
+    } catch (error) {
+      if (
+        captionDir &&
+        /No such filter: ['"]?ass|Filter not found/i.test(
+          (error as Error).message,
+        )
+      )
+        throw Error(
+          "Subtitle export needs an FFmpeg build with the libass (ass) filter.",
+        );
+      throw error;
+    }
+  } finally {
+    if (captionDir)
+      await fs.rm(captionDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 export async function runFfmpeg(
   args: string[],
   options: {
     signal?: AbortSignal;
     onProgress?: (seconds: number) => void;
+    cwd?: string;
   } = {},
 ) {
   await new Promise<void>((resolve, reject) => {
-    const child = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("ffmpeg", args, {
+      cwd: options.cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     let err = "",
       pending = "";
     const abort = () => {
