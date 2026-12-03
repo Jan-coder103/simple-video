@@ -88,6 +88,32 @@ Optional one-time setup:
 - Exporting a video with subtitles requires an FFmpeg build with the `ass` filter (libass). The preview and SRT download do not require libass. DejaVu Sans is preferred for both; your system can substitute a font if it is missing.
 - The generator supports projects up to 30 minutes. Word timing is estimated, especially for fast speech and songs.
 
+### Install `whisper-cli` on Linux
+
+On Debian or Ubuntu, install Git, CMake, and the C/C++ build tools:
+
+```sh
+sudo apt update
+sudo apt install git cmake build-essential
+```
+
+On other Linux distributions, install the equivalent tools with your package manager. Then build the tested [whisper.cpp v1.8.6 release](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.6) and check that the CLI runs:
+
+```sh
+git clone --depth 1 --branch v1.8.6 https://github.com/ggml-org/whisper.cpp.git "$HOME/whisper.cpp"
+cmake -S "$HOME/whisper.cpp" -B "$HOME/whisper.cpp/build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$HOME/whisper.cpp/build" --target whisper-cli --parallel
+"$HOME/whisper.cpp/build/bin/whisper-cli" --help
+```
+
+Keep that build directory in place. From the Simple Video project directory, start (or restart) the app with:
+
+```sh
+SIMPLEVIDEO_WHISPER_BIN="$HOME/whisper.cpp/build/bin/whisper-cli" npm run dev
+```
+
+For a production build, use `npm start` in place of `npm run dev`. Pass the same variable on subsequent launches, or make `whisper-cli` available on your `PATH`. No separate model installation is needed: the app downloads Tiny the first time you select **Generate subtitles**.
+
 ## Import and arrange
 
 Import files with the file picker or drag and drop. Files stream into project-owned `media/` copies; each import shows progress and can be canceled. Unsupported files fail independently. A successfully imported asset can be reused as multiple independent clips.
