@@ -1,7 +1,8 @@
 import { newClip, TICKS, validate, type Project, type Asset } from "./core";
-import { slideshowFrames, type BeatGrid } from "./slideshow-beats";
+import { isBeatGrid, slideshowFrames, type BeatGrid } from "./slideshow-beats";
+import { impactFrames, type ImpactToggles } from "./music-impacts";
 export const imageDurations = [0.5, 1, 2, 3, 5] as const;
-export type Slideshow = {
+export type Slideshow = ImpactToggles & {
   seconds: number;
   selected: string[];
   musicId?: string;
@@ -65,5 +66,20 @@ export function buildSlideshow(p: Project): Project {
           muted: false,
         }
       : null;
+  delete n.impactEffects;
+  if (audio && (s.flash || s.shake) && isBeatGrid(s.beatGrid)) {
+    const frames = impactFrames(
+      s.beatGrid.impacts ?? [],
+      s.beatGrid.loopSeconds,
+      edges.at(-1)!,
+    );
+    if (frames.length)
+      n.impactEffects = {
+        musicId: audio.id,
+        flash: s.flash,
+        shake: s.shake,
+        frames,
+      };
+  }
   return validate(n);
 }

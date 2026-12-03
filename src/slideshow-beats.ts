@@ -1,5 +1,7 @@
+import { IMPACT_GAP, MAX_IMPACTS } from "./music-impacts";
 export type BeatGrid = {
   loopSeconds: number;
+  impacts?: number[];
   beats: { time: number; strength: number }[];
 };
 
@@ -8,11 +10,22 @@ export const MAX_BEATS = 2800;
 
 export function isBeatGrid(value: unknown): value is BeatGrid {
   if (!value || typeof value !== "object") return false;
-  const { loopSeconds, beats } = value as BeatGrid;
+  const { loopSeconds, beats, impacts } = value as BeatGrid;
   return (
     Number.isFinite(loopSeconds) &&
     loopSeconds >= 0 &&
     loopSeconds <= MAX_BEAT_ANALYSIS_SECONDS &&
+    (impacts === undefined ||
+      (Array.isArray(impacts) &&
+        impacts.length <= MAX_IMPACTS &&
+        impacts.every(
+          (t, i) =>
+            Number.isFinite(t) &&
+            t >= 0 &&
+            t < loopSeconds &&
+            loopSeconds >= 1 &&
+            (!i || t - impacts[i - 1] >= IMPACT_GAP - 1e-8),
+        ))) &&
     Array.isArray(beats) &&
     beats.length <= MAX_BEATS &&
     (!beats.length || loopSeconds >= 1.8) &&

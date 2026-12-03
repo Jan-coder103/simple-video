@@ -11,6 +11,7 @@ import {
 } from "../src/core.js";
 import path from "node:path";
 import { mixGain } from "../src/audio.js";
+import { FLASH, shakeGeometry } from "../src/music-impacts";
 export function runBytes(command: string, args: string[]): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
@@ -156,6 +157,48 @@ export async function exportProject(
       }
       i++;
     }
+  const effects = p.impactEffects;
+  if (
+    effects &&
+    p.music?.assetId === effects.musicId &&
+    p.music.start === 0 &&
+    p.music.sourceIn === 0
+  ) {
+    const end = Math.min(total, p.music.sourceOut / TICKS) * 30;
+    const frames = effects.frames.filter((frame) => frame < end);
+    const at = (offset: number) =>
+      frames
+        .filter((frame) => frame + offset < end)
+        .map((frame) => `eq(round(t*30),${frame + offset})`)
+        .join("+") || "0";
+    if (effects.shake && frames.length) {
+      const g = shakeGeometry(p.width, p.height);
+      const enabled = frames
+        .map(
+          (frame) =>
+            `between(round(t*30),${frame},${Math.min(Math.ceil(end) - 1, frame + g.offsets.length - 1)})`,
+        )
+        .join("+");
+      const axis = (i: number) =>
+        g.offsets
+          .map((pair, offset) => `(${at(offset)})*(${pair[i]})`)
+          .join("+");
+      filters.push(
+        `[${base}]split[impactBase][impactSource]`,
+        `[impactSource]scale=${g.width}:${g.height}:flags=bilinear[impactZoom]`,
+        `[impactBase][impactZoom]overlay=x='${axis(0)}':y='${axis(1)}':eval=frame:enable='${enabled}':format=rgb[impactShake]`,
+      );
+      base = "impactShake";
+    }
+    if (effects.flash && frames.length) {
+      const flash = FLASH.map(
+        (alpha, offset) =>
+          `drawbox=x=0:y=0:w=iw:h=ih:c=white@${alpha}:t=fill:enable='${at(offset)}'`,
+      ).join(",");
+      filters.push(`[${base}]${flash}[impactFlash]`);
+      base = "impactFlash";
+    }
+  }
   if (p.music && !p.music.muted) {
     const m = p.music,
       a = p.assets.find((a) => a.id === m.assetId)!;

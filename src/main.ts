@@ -380,6 +380,10 @@ async function importFiles(files: FileList | File[]) {
     status = "Copying media: " + file.name;
     render();
     try {
+      const settings = history!.project.slideshow;
+      const analyzeMusic =
+        (settings?.beatSync || settings?.flash || settings?.shake) &&
+        /\.mp3$/i.test(file.name);
       const { beatGrid, ...asset } = await new Promise<
         Asset & { beatGrid?: BeatGrid }
       >((resolve, reject) => {
@@ -387,13 +391,16 @@ async function importFiles(files: FileList | File[]) {
         importRequest = xhr;
         xhr.open(
           "POST",
-          `/api/import?project=${history!.project.id}&name=${encodeURIComponent(file.name)}${history!.project.slideshow?.beatSync && /\.mp3$/i.test(file.name) ? "&slideshowBeats=1" : ""}`,
+          `/api/import?project=${history!.project.id}&name=${encodeURIComponent(file.name)}${analyzeMusic ? "&slideshowBeats=1" : ""}`,
         );
         xhr.setRequestHeader("x-app-token", token);
         xhr.upload.onprogress = (e) => {
-          status = e.lengthComputable
-            ? `Copying ${file.name}: ${Math.round((e.loaded / e.total) * 100)}%`
-            : `Copying ${file.name}`;
+          status =
+            analyzeMusic && e.loaded === e.total
+              ? "Analyzing music…"
+              : e.lengthComputable
+                ? `Copying ${file.name}: ${Math.round((e.loaded / e.total) * 100)}%`
+                : `Copying ${file.name}`;
           updateSaveStatus();
         };
         xhr.onload = () => {
@@ -1039,22 +1046,27 @@ function render() {
     else mountExport(work, p, api, chooseFolder, context.url);
   }
 }
-let beatRequest: { project: string; music: string } | undefined;
-async function setBeatSync(enabled: boolean) {
+type SlideshowOption = "beatSync" | "flash" | "shake";
+let beatRequest:
+  | { project: string; music: string; option: SlideshowOption }
+  | undefined;
+async function setSlideshowOption(option: SlideshowOption, enabled: boolean) {
   const opening = history?.project;
   const settings = opening?.slideshow;
   if (!opening || !settings) return;
-  if (!enabled || settings.beatGrid || !settings.musicId) {
+  const analyzed =
+    option === "beatSync" ? settings.beatGrid : settings.beatGrid?.impacts;
+  if (!enabled || analyzed || !settings.musicId) {
     history!.commit(
       buildSlideshow({
         ...opening,
-        slideshow: { ...settings, beatSync: enabled },
+        slideshow: { ...settings, [option]: enabled },
       }),
     );
     changed();
     return;
   }
-  const request = { project: opening.id, music: settings.musicId };
+  const request = { project: opening.id, music: settings.musicId, option };
   beatRequest = request;
   render();
   let grid: BeatGrid | undefined;
@@ -1085,7 +1097,11 @@ async function setBeatSync(enabled: boolean) {
         history!.commit(
           buildSlideshow({
             ...latest,
-            slideshow: { ...slideshow, beatSync: true, beatGrid: grid },
+            slideshow: {
+              ...slideshow,
+              [option]: true,
+              beatGrid: grid ?? slideshow.beatGrid,
+            },
           }),
         );
         changed();
@@ -1174,8 +1190,8 @@ function renderSlideshow() {
     },
     importFiles: (files) => importFiles(files),
     busy: !!pendingImports || analyzing,
-    analyzing,
-    setBeatSync,
+    analyzing: analyzing ? beatRequest!.option : undefined,
+    setSlideshowOption,
     api,
     chooseFolder,
     url: (id) => `/api/media?project=${p.id}&asset=${id}&token=${token}`,

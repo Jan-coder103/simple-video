@@ -282,15 +282,13 @@ test("beat sync analyzes an MP3, persists, falls back on replacement and hands o
     const beatStatus = page.locator("[data-beat-status]");
     await expect(sync).toBeDisabled();
     const images = await fs.readFile(source);
-    await page
-      .getByLabel("Choose images", { exact: true })
-      .setInputFiles(
-        ["1.png", "2.png", "3.png", "4.png"].map((name) => ({
-          name,
-          mimeType: "image/png",
-          buffer: images,
-        })),
-      );
+    await page.getByLabel("Choose images", { exact: true }).setInputFiles(
+      ["1.png", "2.png", "3.png", "4.png"].map((name) => ({
+        name,
+        mimeType: "image/png",
+        buffer: images,
+      })),
+    );
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
     await page
       .getByRole("combobox", { name: "Time per image" })
@@ -339,6 +337,126 @@ test("beat sync analyzes an MP3, persists, falls back on replacement and hands o
     const handedOff = await read();
     expect(handedOff.slideshow).toBeUndefined();
     expect(starts(handedOff)).toEqual(synced);
+  } finally {
+    await page.goto("about:blank");
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("drop effects work without beat sync, match the preview frame and reanalyze a replacement", async ({
+  page,
+}) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "slideshow-drop-ui-"));
+  const ffmpeg = (filter: string, file: string, args: string[] = []) =>
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      filter,
+      ...args,
+      file,
+    ]);
+  try {
+    const source = path.join(root, "still.png");
+    const music = path.join(root, "drop.mp3");
+    const flat = path.join(root, "flat.mp3");
+    ffmpeg(
+      "color=black:s=64x64,drawbox=x=0:y=0:w=32:h=64:c=white:t=fill",
+      source,
+      ["-frames:v", "1"],
+    );
+    ffmpeg(
+      "aevalsrc=(0.55*sin(2*PI*62*t)+0.21*sin(2*PI*622*t))*if(lt(t\\,2)\\,0.10\\,0.85):s=44100:d=3",
+      music,
+      ["-c:a", "libmp3lame"],
+    );
+    ffmpeg("sine=frequency=440:duration=3", flat, ["-c:a", "libmp3lame"]);
+    await page.goto("/");
+    await page.getByRole("button", { name: "New project" }).click();
+    await page.getByRole("button", { name: "16:9", exact: true }).click();
+    await page.getByRole("combobox", { name: "Resolution" }).selectOption("0");
+    await page.locator("#name").fill("Drop project");
+    await page
+      .getByRole("button", { name: "Choose folder and create" })
+      .click();
+    await folder(page, root);
+    await page
+      .getByRole("button", { name: "Images to video edit", exact: true })
+      .click();
+    const flash = page.getByRole("checkbox", { name: "Drop flashes" });
+    const shake = page.getByRole("checkbox", { name: "Drop screen shake" });
+    const status = page.locator("[data-impact-status]");
+    await expect(flash).toBeDisabled();
+    await expect(shake).not.toBeChecked();
+    await page.getByLabel("Choose images").setInputFiles(source);
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await page
+      .getByRole("combobox", { name: "Time per image" })
+      .selectOption("5");
+    await page.getByLabel("Choose MP3").setInputFiles(music);
+    await expect(flash).toBeEnabled();
+    await flash.check();
+    await expect(status).toContainText("1 music accent");
+    await shake.check();
+    await expect(
+      page.getByRole("checkbox", { name: "Sync to beat" }),
+    ).not.toBeChecked();
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+
+    const projectPath = path.join(root, "Drop project");
+    const manifest = path.join(projectPath, "project.simplevideo.json");
+    const read = async () => JSON.parse(await fs.readFile(manifest, "utf8"));
+    const effects = (await read()).impactEffects;
+    expect(effects).toMatchObject({ flash: true, shake: true });
+    const hit = effects.frames[0];
+    const slider = page.getByRole("slider", { name: "Preview time" });
+    const seek = async (frame: number) =>
+      slider.evaluate((node, tick) => {
+        const input = node as HTMLInputElement;
+        input.value = String(tick);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }, frame * 1000);
+    const pixel = (middle: boolean) =>
+      page.locator(".export-preview canvas").evaluate((node, center) => {
+        const c = node as HTMLCanvasElement;
+        return c
+          .getContext("2d")!
+          .getImageData(center ? c.width / 2 + 12 : 30, c.height / 2, 1, 1)
+          .data[0];
+      }, middle);
+    await seek(hit - 1);
+    await expect.poll(() => pixel(false)).toBeLessThan(12);
+    await expect.poll(() => pixel(true)).toBeLessThan(45);
+    await seek(hit);
+    await expect.poll(() => pixel(false)).toBeGreaterThan(35);
+    await expect.poll(() => pixel(true)).toBeGreaterThan(180);
+    await seek(hit + 5);
+    await expect.poll(() => pixel(false)).toBeLessThan(12);
+    await expect.poll(() => pixel(true)).toBeLessThan(45);
+
+    await page
+      .getByRole("button", { name: "Close project", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Open project", exact: true })
+      .click();
+    await folder(page, projectPath);
+    await expect(flash).toBeChecked();
+    await expect(shake).toBeChecked();
+    await expect(status).toContainText("1 music accent");
+    await page.getByLabel("Choose MP3").setInputFiles(flat);
+    await expect(status).toContainText("No strong music accents");
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    expect((await read()).impactEffects).toBeUndefined();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(status).toContainText("1 music accent");
+    await page
+      .getByRole("button", { name: "Open in normal editor", exact: true })
+      .click();
+    await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    expect((await read()).impactEffects).toEqual(effects);
   } finally {
     await page.goto("about:blank");
     await fs.rm(root, { recursive: true, force: true });

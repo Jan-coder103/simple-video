@@ -1,5 +1,6 @@
 import type { Slideshow } from "./slideshow";
 import { isBeatGrid } from "./slideshow-beats";
+import { isImpactEffects, type ImpactEffects } from "./music-impacts";
 import { validateColor, type ColorCorrection } from "./color";
 export const TICKS = 30000;
 export type Asset = {
@@ -32,6 +33,7 @@ export type Clip = {
 };
 export type Project = {
   slideshow?: Slideshow;
+  impactEffects?: ImpactEffects;
   schemaVersion: 1;
   id: string;
   name: string;
@@ -86,10 +88,20 @@ export function validate(p: Project): Project {
     !Array.isArray(p.assets)
   )
     throw Error("Invalid project manifest");
+  if (
+    p.impactEffects !== undefined &&
+    (!isImpactEffects(p.impactEffects) ||
+      !p.assets.some(
+        (a) => a.id === p.impactEffects!.musicId && a.kind === "audio",
+      ))
+  )
+    throw Error("Invalid music impact effects");
   if (p.slideshow) {
     const s = p.slideshow;
     if (
       ![0.5, 1, 2, 3, 5].includes(s.seconds) ||
+      (s.flash !== undefined && typeof s.flash !== "boolean") ||
+      (s.shake !== undefined && typeof s.shake !== "boolean") ||
       (s.beatSync !== undefined && typeof s.beatSync !== "boolean") ||
       (s.beatGrid !== undefined && (!s.musicId || !isBeatGrid(s.beatGrid))) ||
       !Array.isArray(s.selected) ||
@@ -459,6 +471,7 @@ export function removeAsset(p: Project, id: string): Project {
     track.filter((clip) => clip.assetId !== id),
   );
   if (n.music?.assetId === id) n.music = null;
+  if (n.impactEffects?.musicId === id) delete n.impactEffects;
   if (n.slideshow) {
     n.slideshow.selected = n.slideshow.selected.filter(
       (selected) => selected !== id,

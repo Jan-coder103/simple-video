@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { runBytes } from "./media";
+import { detectImpacts } from "./music-impacts";
 import {
   isBeatGrid,
   MAX_BEAT_ANALYSIS_SECONDS,
@@ -152,7 +153,7 @@ export function analyzeBeatFile(
   file: string,
   cache: string,
 ): Promise<BeatGrid> {
-  const target = path.join(cache, "slideshow-beats-v1.json");
+  const target = path.join(cache, "slideshow-beats-v2.json");
   const existing = pending.get(target);
   if (existing) return existing;
   const task = (async () => {
@@ -161,7 +162,11 @@ export function analyzeBeatFile(
     const fingerprint = `${stat.size}:${stat.mtimeMs}`;
     try {
       const saved = JSON.parse(await fs.readFile(target, "utf8"));
-      if (saved.fingerprint === fingerprint && isBeatGrid(saved.grid))
+      if (
+        saved.fingerprint === fingerprint &&
+        isBeatGrid(saved.grid) &&
+        saved.grid.impacts !== undefined
+      )
         return saved.grid;
     } catch {
       /* Missing or stale cache. */
@@ -191,7 +196,10 @@ export function analyzeBeatFile(
     ]);
     const pcm = new Float32Array(Math.floor(bytes.length / 4));
     for (let i = 0; i < pcm.length; i++) pcm[i] = bytes.readFloatLE(i * 4);
-    const grid = detectBeats(pcm);
+    const grid = {
+      ...detectBeats(pcm),
+      impacts: detectImpacts(pcm, sampleRate),
+    };
     await fs
       .writeFile(target, JSON.stringify({ fingerprint, grid }))
       .catch(() => {});
