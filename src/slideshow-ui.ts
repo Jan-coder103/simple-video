@@ -13,8 +13,11 @@ type Context = {
   commit: (p: Project) => void;
   importFiles: (files: File[]) => Promise<void>;
   busy: boolean;
-  analyzing: boolean;
-  setBeatSync: (enabled: boolean) => Promise<void>;
+  analyzing?: "beatSync" | "flash" | "shake";
+  setSlideshowOption: (
+    option: "beatSync" | "flash" | "shake",
+    enabled: boolean,
+  ) => Promise<void>;
   api: (endpoint: string, body?: unknown, query?: string) => Promise<any>;
   chooseFolder: () => Promise<string | null>;
   url: (id: string) => string;
@@ -23,7 +26,7 @@ export function mountSlideshow(parent: Element, ctx: Context) {
   const p = ctx.project,
     settings = p.slideshow!,
     images = p.assets.filter((a) => a.kind === "image");
-  parent.innerHTML = `<h1>Images to video edit</h1><p>Choose up to 100 images and an MP3. Click images in the order you want. Unnumbered images follow in filename order (2 before 10). Clicking number N clears numbers 1 through N, including N.</p><div class="slideshow-controls"><label class="file-label">＋ Choose images<input type="file" aria-label="Choose images" multiple accept=".png,.jpg,.jpeg,.avif"></label><label class="file-label">♫ Choose MP3<input type="file" aria-label="Choose MP3" accept=".mp3"></label><label>Time per image<select aria-label="Time per image"></select></label><label class="slideshow-beat-toggle"><input type="checkbox" data-beat-sync> Sync to beat</label><button data-reset>Reset order</button></div><p data-beat-status role="status" hidden></p><p data-summary></p><p data-music></p><p>Images fit inside the frame with black bars. Short music repeats; music always stops at the end of the video.</p><div class="slideshow-grid" aria-label="Image order"></div><div class="slideshow-export"></div>`;
+  parent.innerHTML = `<h1>Images to video edit</h1><p>Choose up to 100 images and an MP3. Click images in the order you want. Unnumbered images follow in filename order (2 before 10). Clicking number N clears numbers 1 through N, including N.</p><div class="slideshow-controls"><label class="file-label">＋ Choose images<input type="file" aria-label="Choose images" multiple accept=".png,.jpg,.jpeg,.avif"></label><label class="file-label">♫ Choose MP3<input type="file" aria-label="Choose MP3" accept=".mp3"></label><label>Time per image<select aria-label="Time per image"></select></label><label class="slideshow-beat-toggle"><input type="checkbox" data-beat-sync> Sync to beat</label><label class="slideshow-beat-toggle"><input type="checkbox" data-flash> Drop flashes</label><label class="slideshow-beat-toggle"><input type="checkbox" data-shake> Drop screen shake</label><button data-reset>Reset order</button></div><p data-beat-status role="status" hidden></p><p data-impact-status role="status" hidden></p><p data-summary></p><p data-music></p><p>Images fit inside the frame with black bars. Short music repeats; music always stops at the end of the video.</p><div class="slideshow-grid" aria-label="Image order"></div><div class="slideshow-export"></div>`;
   const summary = parent.querySelector("[data-summary]")!;
   summary.textContent = `${images.length} / 100 images · ${settings.selected.length} numbered · ${images.length * settings.seconds} seconds`;
   const music = p.assets.find((a) => a.id === settings.musicId);
@@ -31,17 +34,39 @@ export function mountSlideshow(parent: Element, ctx: Context) {
     ? `Music: ${music.name} · ${(music.duration / TICKS).toFixed(2)} seconds`
     : "Choose an MP3 before exporting.";
   const beatSync = parent.querySelector<HTMLInputElement>("[data-beat-sync]")!;
-  beatSync.checked = !!settings.beatSync || ctx.analyzing;
+  beatSync.checked = !!settings.beatSync || ctx.analyzing === "beatSync";
   beatSync.disabled = ctx.busy || (!music && !settings.beatSync);
-  beatSync.onchange = () => void ctx.setBeatSync(beatSync.checked);
+  beatSync.onchange = () =>
+    void ctx.setSlideshowOption("beatSync", beatSync.checked);
+  for (const effect of ["flash", "shake"] as const) {
+    const control = parent.querySelector<HTMLInputElement>(`[data-${effect}]`)!;
+    control.checked = !!settings[effect] || ctx.analyzing === effect;
+    control.disabled = ctx.busy || (!music && !settings[effect]);
+    control.onchange = () =>
+      void ctx.setSlideshowOption(effect, control.checked);
+  }
+  const impactStatus = parent.querySelector<HTMLElement>(
+    "[data-impact-status]",
+  )!;
+  const hits = p.impactEffects?.frames.length ?? 0;
+  impactStatus.textContent =
+    ctx.analyzing && ctx.analyzing !== "beatSync"
+      ? "Analyzing music for drops…"
+      : settings.flash || settings.shake
+        ? hits
+          ? `${hits} music ${hits === 1 ? "accent" : "accents"} in the video.${settings.flash ? " Flashes briefly brighten the picture." : ""}`
+          : "No strong music accents in this video."
+        : "";
+  impactStatus.hidden = !impactStatus.textContent;
   const beatStatus = parent.querySelector("[data-beat-status]")!;
-  beatStatus.textContent = ctx.analyzing
-    ? "Analyzing music…"
-    : settings.beatSync
-      ? (settings.beatGrid?.beats.length ?? 0) >= 4
-        ? "Beat sync on. The time preset sets the approximate pace."
-        : "No reliable beat grid available. Using the fixed time preset."
-      : "";
+  beatStatus.textContent =
+    ctx.analyzing === "beatSync"
+      ? "Analyzing music…"
+      : settings.beatSync
+        ? (settings.beatGrid?.beats.length ?? 0) >= 4
+          ? "Beat sync on. The time preset sets the approximate pace."
+          : "No reliable beat grid available. Using the fixed time preset."
+        : "";
   (beatStatus as HTMLElement).hidden = !beatStatus.textContent;
   const select = parent.querySelector<HTMLSelectElement>("select")!;
   for (const seconds of imageDurations)

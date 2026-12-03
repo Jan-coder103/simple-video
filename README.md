@@ -74,7 +74,9 @@ After creating a project folder, choose **Images to video edit**.
 5. Clicking a numbered image clears that selection **and all earlier numbered selections**. For example, clicking number 2 clears numbers 1 and 2; the former number 3 becomes number 1. **Reset order** clears all explicit selections. Undo/redo also works.
 6. Review playback, select the output file type and quality, and enter a filename. **Go — choose output folder and export** chooses the destination and starts the existing export pipeline. Project dimensions and 30 fps apply. Progress, cancellation, overwrite confirmation, and completed output paths work as in the normal editor. Images and an MP3 must be ready before Go is enabled.
 
-The workstation, imported media, duration, and selected order autosave with the project and return when reopening its folder. **Open in normal editor** hands the generated sequence and repeating soundtrack to Cut and edit, retaining the current image timing and order. The handoff is saved; Undo can restore the workstation before making further changes. Removed/replaced media copies remain in the project folder; ordinary saves do not delete source files.
+**Drop flashes** and **Drop screen shake** are separate opt-in effects in the slideshow. They respond to marked rises in loudness or bass, not every beat, and work independently of **Sync to beat**. The restrained flash and shake share the same frame timing in preview and export. If the soundtrack has no strong contrast, neither effect is applied.
+
+The workstation, imported media, duration, and selected order autosave with the project and return when reopening its folder. **Open in normal editor** hands the generated sequence and repeating soundtrack to Cut and edit, retaining the current image timing, order, and any applied drop effects. The handoff is saved; Undo can restore the workstation before making further changes. Removed/replaced media copies remain in the project folder; ordinary saves do not delete source files.
 
 ## Import and arrange
 

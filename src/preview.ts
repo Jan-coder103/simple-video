@@ -18,6 +18,7 @@ import {
 } from "./core";
 import { session, previewChanges } from "./session";
 import { mixGain } from "./audio";
+import { FLASH, impactOffset, shakeGeometry } from "./music-impacts";
 let sharedAudio: AudioContext | null = null;
 type PreviewOptions = {
   range?: { from: number; to: number };
@@ -75,6 +76,7 @@ export function mountPreview(
   canvas.style.maxHeight = "none";
   canvas.style.background = "black";
   const ctx = canvas.getContext("2d")!;
+  const impactShake = shakeGeometry(p.width, p.height);
   const stage = document.createElement("div");
   stage.className = "preview-stage";
   stage.append(canvas);
@@ -679,6 +681,28 @@ export function mountPreview(
       ctx.setLineDash([]);
     }
     ctx.resetTransform();
+    const effects = p.impactEffects;
+    if (
+      !framing &&
+      effects &&
+      p.music?.assetId === effects.musicId &&
+      p.music.start === 0 &&
+      p.music.sourceIn === 0 &&
+      musicActive
+    ) {
+      const offset = impactOffset(
+        effects.frames,
+        Math.floor(tick / (TICKS / 30)),
+      );
+      if (effects.shake && offset < impactShake.offsets.length) {
+        const [x, y] = impactShake.offsets[offset];
+        ctx.drawImage(canvas, x, y, impactShake.width, impactShake.height);
+      }
+      if (effects.flash && offset < FLASH.length) {
+        ctx.fillStyle = `rgba(255,255,255,${FLASH[offset]})`;
+        ctx.fillRect(0, 0, p.width, p.height);
+      }
+    }
     updateTransformBoxes(framing);
     if (previewErrors.size)
       time.textContent =
