@@ -171,7 +171,7 @@ async function chooseFolder(initial = ""): Promise<string | null> {
             resolve(current);
           },
           d.querySelector("footer")!,
-        );
+        ).classList.add("folder-confirm");
         button(
           "Cancel",
           () => {
@@ -192,6 +192,51 @@ async function chooseFolder(initial = ""): Promise<string | null> {
     d.showModal();
     void show(initial);
   });
+}
+async function chooseProjectFolder(): Promise<string | null> {
+  const folder = await new Promise<string | null | undefined>((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "recent-projects-dialog";
+    dialog.setAttribute("aria-label", "Open project");
+    dialog.innerHTML = `<h2>Open project</h2><p>Pick up where you left off, or choose another project folder.</p><div class="recent-projects" aria-label="Recent projects"></div><p role="status">Loading recent projects…</p><footer></footer>`;
+    const finish = (value: string | null | undefined) => {
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+    button(
+      "Choose folder",
+      () => finish(undefined),
+      dialog.querySelector("footer")!,
+    );
+    button("Cancel", () => finish(null), dialog.querySelector("footer")!);
+    dialog.oncancel = () => finish(null);
+    document.body.append(dialog);
+    dialog.showModal();
+    void api("recent-projects")
+      .then((projects: { name: string; folder: string }[]) => {
+        if (!dialog.isConnected) return;
+        const list = dialog.querySelector(".recent-projects")!;
+        for (const project of projects.slice(0, 3)) {
+          const choice = button("", () => finish(project.folder), list);
+          choice.setAttribute("aria-label", "Open " + project.name);
+          const name = document.createElement("strong");
+          name.textContent = project.name;
+          const path = document.createElement("small");
+          path.textContent = project.folder;
+          choice.append(name, path);
+        }
+        dialog.querySelector('[role="status"]')!.textContent = projects.length
+          ? ""
+          : "No recent projects yet.";
+      })
+      .catch(() => {
+        if (dialog.isConnected)
+          dialog.querySelector('[role="status"]')!.textContent =
+            "Recent projects are unavailable. Choose a folder to open a project.";
+      });
+  });
+  return folder === undefined ? chooseFolder() : folder;
 }
 function activate(data: {
   project: Project;
@@ -507,7 +552,7 @@ function start() {
   button(
     "Open project",
     async () => {
-      const f = await chooseFolder();
+      const f = await chooseProjectFolder();
       if (f) activate(await api("open", { folder: f }));
     },
     actions,
@@ -1213,11 +1258,12 @@ async function setSlideshowOption(option: SlideshowOption, enabled: boolean) {
 }
 
 function renderSlideshow() {
+  const previousGrid = app.querySelector<HTMLElement>(".slideshow-grid");
   const p = history!.project;
   const analyzing =
     beatRequest?.project === p.id && beatRequest.music === p.slideshow?.musicId;
   app.classList.remove("editor-mode", "sound-mode");
-  app.innerHTML = `<header><span class="brand">${brand}</span><strong>${esc(p.name)}</strong><span role="status">${esc(status)}</span><div id="history"></div></header><div class="notice" role="alert"></div><main class="slideshow-workspace"></main><footer>${p.width} × ${p.height} · 30 fps <span>${esc(folder)}</span></footer>`;
+  app.innerHTML = `<header class="editor-header slideshow-header"><span class="brand">${brand}</span><div class="project-identity"><span>Project name:</span><strong title="${esc(p.name)}">${esc(p.name)}</strong></div><div class="project-save-status"><span class="status-caption">Project</span><span role="status">${esc(status)}</span></div><nav aria-label="Image-to-video workstations"></nav><div id="history"></div></header><div class="notice" role="alert"></div><main class="slideshow-workspace"></main><footer class="editor-footer">${p.width} × ${p.height} · 30 fps <span>${esc(folder)}</span></footer>`;
   mountNotice();
   const controls = app.querySelector("#history")!;
   mountFullscreen(controls);
@@ -1237,7 +1283,23 @@ function renderSlideshow() {
     },
     controls,
   ).disabled = !!pendingImports || analyzing;
-  button("Save", save, controls);
+  for (const [label, symbol] of [
+    ["Undo", "↶"],
+    ["Redo", "↷"],
+  ]) {
+    const control = Array.from(controls.querySelectorAll("button")).find(
+      (b) => b.textContent === label,
+    )!;
+    control.textContent = symbol;
+    control.classList.add("history-arrow");
+    control.setAttribute("aria-label", label);
+    control.title = label;
+  }
+  const saveButton = button("Save", save, controls);
+  saveButton.innerHTML = icon("save");
+  saveButton.classList.add("history-save");
+  saveButton.setAttribute("aria-label", "Save");
+  saveButton.title = "Save";
   if (pendingImports)
     button(
       "Cancel imports",
@@ -1281,6 +1343,9 @@ function renderSlideshow() {
       void importFiles(e.dataTransfer.files);
   };
   mountSlideshow(app.querySelector("main")!, {
+    importing: !!pendingImports,
+    previousGrid,
+    navigation: app.querySelector("nav")!,
     refresh: render,
     project: p,
     commit: (next) => {

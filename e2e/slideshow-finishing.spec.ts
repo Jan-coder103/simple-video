@@ -109,8 +109,11 @@ test("same-excerpt cut previews are non-destructive; photo grid stays at the end
     );
     await expect(page.locator(".slideshow-card")).toHaveCount(12);
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await page.getByLabel("Time per image").selectOption("1");
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3").setInputFiles(music);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
     const folder = path.join(root, "Finish");
     const manifest = path.join(folder, "project.simplevideo.json");
@@ -221,7 +224,9 @@ test("same-excerpt cut previews are non-destructive; photo grid stays at the end
         req.url().includes("/api/import?") &&
         req.headers()["x-slideshow-outro"] === "1",
     );
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3").setInputFiles(music);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await reimport;
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
     const replacement = await read();
@@ -233,7 +238,11 @@ test("same-excerpt cut previews are non-destructive; photo grid stays at the end
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Choose folder", exact: true })
+      .click();
     await chooseFolder(page, folder);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(
       page.getByRole("checkbox", { name: "Photo grid outro" }),
     ).toBeChecked();

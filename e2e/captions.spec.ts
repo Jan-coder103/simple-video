@@ -84,8 +84,9 @@ for (const workflow of ["Normal editor", "Images to video edit"] as const) {
           })),
         );
         await expect(page.locator(".slideshow-card")).toHaveCount(3);
-        await page.getByLabel("Time per image").selectOption("5");
         await page.getByLabel("Choose MP3").setInputFiles(fixture);
+        await page.getByRole("tab", { name: "Finishing" }).click();
+        await page.getByLabel("Time per image").selectOption("5");
       } else {
         await page.locator("#files").setInputFiles(fixture);
         await page
@@ -179,6 +180,9 @@ for (const workflow of ["Normal editor", "Images to video edit"] as const) {
         .click();
       await page
         .getByRole("button", { name: "Open project", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Choose folder", exact: true })
         .click();
       await chooseFolder(page, folder);
       await page

@@ -105,7 +105,8 @@ small {
   gap: 15px;
   margin-top: 35px;
 }
-.start-actions button:first-child {
+.start-actions button:first-child,
+.folder-confirm {
   background: #a4e7cf;
   color: #122a22;
 }
@@ -1931,4 +1932,462 @@ header #history .fullscreen-toggle {
   grid-template-columns: 5em minmax(0, 1fr);
   gap: 8px;
   align-items: center;
+}
+
+/* Compact image-to-video workspace and project actions. */
+header.slideshow-header {
+  height: 54px;
+  padding: 0 16px;
+  gap: 20px;
+}
+.slideshow-header .brand-lockup {
+  font-size: 17px;
+  gap: 7px;
+}
+.slideshow-header .logo-mark {
+  width: 32px;
+  height: 32px;
+}
+.slideshow-header .project-identity {
+  flex: 0 1 200px;
+}
+.slideshow-save-status {
+  margin-right: auto;
+  font-size: 12px;
+}
+.slideshow-header #history {
+  align-items: center;
+  gap: 6px;
+}
+.slideshow-header #history button {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.slideshow-header #history .history-arrow,
+.slideshow-header #history .history-save {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+}
+.slideshow-header #history .history-arrow {
+  font-size: 21px;
+}
+#app .slideshow-workspace {
+  max-width: 1800px;
+  padding: 12px 30px 20px;
+}
+.slideshow-workspace > h1 {
+  margin: 0 0 8px;
+}
+.slideshow-workspace > p {
+  margin: 0 0 16px;
+}
+.slideshow-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  gap: 24px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.slideshow-controls {
+  gap: 12px;
+}
+.slideshow-controls .file-label {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.slideshow-controls input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+.slideshow-info {
+  border-left: 1px solid #34414a;
+  border-right: 0;
+  padding: 0 0 0 18px;
+  min-width: 0;
+  font-size: 12px;
+}
+.slideshow-info p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.slideshow-info p:last-child {
+  margin-bottom: 0;
+}
+.slideshow-info [data-summary] {
+  color: #a4e7cf;
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  header.slideshow-header {
+    height: auto;
+    min-height: 54px;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+}
+@media (max-width: 800px) {
+  .slideshow-setup {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .slideshow-info {
+    border-left: 0;
+    border-top: 1px solid #34414a;
+    padding: 10px 0 0;
+  }
+  .slideshow-header #history {
+    width: 100%;
+  }
+  .slideshow-header .project-identity {
+    flex: 1;
+  }
+}
+
+@media (max-width: 1100px) {
+  #app .slideshow-workspace {
+    padding: 12px 16px 20px;
+  }
+}
+
+/* Slideshow workstations reuse editor chrome without altering normal workstations. */
+header.editor-header.slideshow-header {
+  grid-template-columns:
+    auto minmax(72px, 140px) minmax(38px, 90px) minmax(0, 1fr)
+    auto;
+  height: 54px;
+  min-height: 54px;
+  padding: 0 16px;
+  gap: 10px;
+}
+.slideshow-header #history {
+  width: auto;
+  flex-wrap: nowrap;
+}
+.slideshow-header nav {
+  justify-content: center;
+}
+.slideshow-step[hidden] {
+  display: none;
+}
+.slideshow-step > h1 {
+  margin: 0 0 8px;
+}
+.slideshow-step > p {
+  margin: 0 0 18px;
+}
+.slideshow-step.slideshow-export {
+  margin-top: 0;
+}
+.slideshow-finishing-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.slideshow-finishing-preview {
+  min-width: 0;
+  position: sticky;
+  top: 16px;
+}
+.slideshow-finishing-settings {
+  min-width: 0;
+}
+.slideshow-pacing {
+  padding: 14px;
+  border: 1px solid #46545f;
+  border-radius: 12px;
+}
+.slideshow-pacing h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+}
+.slideshow-pacing p {
+  margin-bottom: 0;
+  font-size: 12px;
+}
+.slideshow-finishing-settings .caption-panel {
+  margin-bottom: 0;
+}
+.slideshow-finishing-preview:empty {
+  display: none;
+}
+@media (max-width: 1400px) {
+  .slideshow-header .brand-lockup > span {
+    display: none;
+  }
+  header.editor-header.slideshow-header {
+    grid-template-columns:
+      auto minmax(72px, 110px) minmax(38px, 65px) minmax(0, 1fr)
+      auto;
+    gap: 8px;
+  }
+  .slideshow-header > .brand {
+    margin-right: 0;
+  }
+  .slideshow-header #history button {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+@media (max-width: 1100px) {
+  header.editor-header.slideshow-header {
+    height: auto;
+    grid-template-columns: auto minmax(72px, 1fr) minmax(38px, auto) auto;
+    padding: 6px 12px 0;
+    gap: 6px 8px;
+  }
+  .slideshow-header nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .slideshow-header #history {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 800px) {
+  .slideshow-finishing-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .slideshow-finishing-preview {
+    position: static;
+  }
+}
+@media (max-width: 600px) {
+  header.editor-header.slideshow-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .slideshow-header #history {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .slideshow-header nav {
+    grid-row: 3;
+  }
+}
+
+/* Keep tab content compact and center portrait as well as landscape previews. */
+.slideshow-header nav button {
+  font-size: 13px;
+}
+.slideshow-workspace .export-preview .preview-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.slideshow-workspace .export-preview canvas {
+  display: block;
+}
+.slideshow-finishing-preview > p {
+  margin: 0 0 14px;
+}
+.slideshow-workspace .export-settings > p:first-child {
+  margin-top: 0;
+}
+
+/* Compact finishing controls, scoped to the slideshow workstation. */
+.slideshow-finishing-settings {
+  font-size: 13px;
+}
+.slideshow-finishing-settings h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.slideshow-finishing-settings .slideshow-pacing,
+.slideshow-finishing-settings .slideshow-finishing,
+.slideshow-finishing-settings .caption-panel {
+  padding: 12px;
+  border-radius: 9px;
+}
+.slideshow-finishing-settings .slideshow-finishing,
+.slideshow-finishing-settings .caption-panel {
+  margin: 10px 0 0;
+}
+.slideshow-finishing-settings .slideshow-controls {
+  gap: 8px 12px;
+}
+.slideshow-finishing-settings label {
+  gap: 5px;
+}
+.slideshow-finishing-settings button,
+.slideshow-finishing-settings select,
+.slideshow-finishing-settings input:not([type="checkbox"]):not([type="range"]) {
+  padding: 7px 9px;
+}
+.slideshow-finishing-settings p {
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.slideshow-finishing-settings .caption-options {
+  gap: 8px 12px;
+}
+.slideshow-finishing-settings .caption-options label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.slideshow-finishing-settings .caption-options select {
+  width: 100%;
+}
+.slideshow-finishing-settings .caption-options input[type="number"] {
+  width: 100%;
+}
+.slideshow-finishing-settings .caption-panel > p {
+  margin: 8px 0;
+}
+.slideshow-caption-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.slideshow-finishing-settings .caption-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.slideshow-finishing-settings .caption-options:first-of-type {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+.slideshow-caption-actions {
+  grid-column: 1 / -1;
+}
+@media (max-width: 450px) {
+  .slideshow-finishing-settings .caption-options,
+  .slideshow-finishing-settings .caption-options:first-of-type {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.folder-confirm {
+  border-color: #a4e7cf;
+  font-weight: 600;
+}
+.folder-confirm:hover {
+  background: #baf2dd;
+}
+.recent-projects-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+.recent-projects-dialog h2 {
+  margin-top: 0;
+}
+.recent-projects {
+  display: grid;
+  gap: 10px;
+}
+.recent-projects button {
+  text-align: left;
+  padding: 14px;
+  min-width: 0;
+}
+.recent-projects strong {
+  display: block;
+}
+.recent-projects small {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.recent-projects-dialog [role="status"]:empty {
+  display: none;
+}
+
+.slideshow-audio {
+  position: relative;
+}
+.slideshow-audio.has-audio {
+  border-color: #83bda9;
+  background: #203931;
+}
+.slideshow-audio.has-audio [data-audio-state] {
+  color: #a4e7cf;
+  font-weight: 600;
+}
+.slideshow-audio [data-audio-name] {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.slideshow-audio [data-audio-duration] {
+  color: #b8d5ca;
+}
+.slideshow-audio-action {
+  justify-self: start;
+  padding: 6px 10px;
+  font-size: 12px;
+  border: 1px solid #52616d;
+  border-radius: 6px;
+  background: #172129;
+}
+.slideshow-audio input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.slideshow-audio:focus-within {
+  outline: 3px solid #83dcc2;
+  outline-offset: 3px;
+}
+.slideshow-audio [hidden] {
+  display: none;
+}
+
+/* Keep import cards aligned while fitting the selected soundtrack into two rows. */
+.slideshow-setup > .slideshow-controls {
+  align-items: stretch;
+}
+.slideshow-setup > .slideshow-controls > button {
+  align-self: end;
+}
+.slideshow-audio {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+}
+.slideshow-audio [data-audio-state] {
+  grid-column: 1;
+  grid-row: 1;
+}
+.slideshow-audio [data-audio-duration] {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  text-align: right;
+  font-size: 11px;
+}
+.slideshow-audio-track {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 8px;
+  border: 1px solid #52616d;
+  border-radius: 6px;
+  background: #172129;
+}
+.slideshow-audio .slideshow-audio-track [data-audio-name] {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.slideshow-audio-track .slideshow-audio-action {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .slideshow-audio [data-audio-duration] {
+    max-width: 120px;
+  }
 }

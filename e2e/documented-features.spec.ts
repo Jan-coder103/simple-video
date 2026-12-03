@@ -15,6 +15,9 @@ async function folder(page: Page, value: string) {
 }
 async function open(page: Page, value: string) {
   await page.getByRole("button", { name: "Open project", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Choose folder", exact: true })
+    .click();
   await folder(page, value);
 }
 test("corrupt project offers explicit backup recovery, preserves files and then offers newer recovery edits", async ({

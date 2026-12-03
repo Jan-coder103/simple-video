@@ -27,6 +27,20 @@ export class Registry {
       });
     await this.writer;
   }
+  async recent() {
+    const results: { folder: string; name: string; id: string }[] = [];
+    for (const folder of this.folders) {
+      try {
+        const store = new Store(folder);
+        const project = await store.read().catch(() => store.readBackup());
+        results.push({ folder, name: project.name, id: project.id });
+        if (results.length === 3) break;
+      } catch {
+        /* Moved or deleted projects should not occupy recent slots. */
+      }
+    }
+    return results;
+  }
   async recoveries() {
     const results = [];
     for (const folder of this.folders) {

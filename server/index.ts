@@ -118,6 +118,10 @@ const server = http.createServer(async (req, res) => {
         });
         return;
       }
+      if (u.pathname === "/api/recent-projects") {
+        reply(res, await registry.recent());
+        return;
+      }
       if (u.pathname === "/api/recoveries") {
         reply(res, await registry.recoveries());
         return;
@@ -470,9 +474,16 @@ const server = http.createServer(async (req, res) => {
                 ),
               )
             : 0;
+        const previewImage =
+          a.kind === "image" && u.searchParams.get("preview") === "1";
+        const extension = previewImage ? ".png" : ".jpg";
         const target = path.join(
           cache,
-          path.basename(a.path) + "-" + stamp + ".jpg",
+          path.basename(a.path) +
+            "-" +
+            stamp +
+            (previewImage ? "-preview-1280" : "") +
+            extension,
         );
         const task = thumbnailQueue
           .catch(() => {})
@@ -481,20 +492,21 @@ const server = http.createServer(async (req, res) => {
               await fs.access(target);
               return;
             } catch {}
-            const temp = path.join(cache, randomUUID() + ".jpg");
+            const temp = path.join(cache, randomUUID() + extension);
             try {
               await run("ffmpeg", [
                 "-v",
                 "error",
                 "-y",
-                "-ss",
-                String(stamp),
+                ...(a.kind === "video" ? ["-ss", String(stamp)] : []),
                 "-i",
                 file,
                 "-frames:v",
                 "1",
                 "-vf",
-                "scale=240:135:force_original_aspect_ratio=decrease",
+                previewImage
+                  ? "scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease"
+                  : "scale=240:135:force_original_aspect_ratio=decrease",
                 temp,
               ]);
               await fs.rename(temp, target);
@@ -504,7 +516,10 @@ const server = http.createServer(async (req, res) => {
           });
         thumbnailQueue = task;
         await task;
-        res.setHeader("Content-Type", "image/jpeg");
+        res.setHeader(
+          "Content-Type",
+          previewImage ? "image/png" : "image/jpeg",
+        );
         sendFile(
           res,
           await safe(store.folder, ".cache/" + path.basename(target)),

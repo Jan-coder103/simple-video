@@ -114,6 +114,9 @@ test("Firefox creates, imports independently, arranges, undoes, saves and reopen
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Choose folder", exact: true })
+      .click();
     await page.locator("#folder-path").fill(path.join(root, "Firefox project"));
     await page.getByRole("button", { name: "Go to path" }).click();
     await expect(page.locator("#folder-path")).toHaveValue(

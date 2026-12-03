@@ -68,6 +68,9 @@ test("Firefox cuts, closes a gap, crops, changes speed, mixes music and exports"
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Choose folder", exact: true })
+      .click();
     await folder(page, path.join(root, "Editing project"));
     await page.locator("#files").setInputFiles(video);
     await expect(page.locator(".asset")).toHaveCount(1);

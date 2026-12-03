@@ -21,6 +21,9 @@ async function recordMedia(page: Page) {
 async function open(page: Page, folder: string) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open project", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Choose folder", exact: true })
+    .click();
   await page.locator("#folder-path").fill(folder);
   await page.getByRole("button", { name: "Go to path", exact: true }).click();
   await expect(page.locator("#folder-path")).toHaveValue(folder);

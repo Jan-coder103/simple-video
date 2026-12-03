@@ -59,6 +59,9 @@ test("media removal is undoable, right-click survives release, audio controls fi
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Choose folder", exact: true })
+      .click();
     await page.locator("#folder-path").fill(root);
     await page.getByRole("button", { name: "Go to path", exact: true }).click();
     await expect(page.locator("#folder-path")).toHaveValue(root);

@@ -37,6 +37,14 @@
 !/public/favicon.svg
 !/public/logo.svg
 
+# Local Whisper installations, model weights, and incomplete downloads.
+**/whisper.cpp/
+**/whisper-cli
+**/whisper-cli.exe
+**/ggml-*.bin
+**/ggml-*.bin.*
+**/tiny-*.partial
+
 # Always exclude secrets, machine configuration, runtime data and outputs.
 **/node_modules/
 **/dist/

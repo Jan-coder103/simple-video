@@ -44,6 +44,9 @@ test("color controls preview live, compare, copy/paste, undo, reset and persist"
       await page
         .getByRole("button", { name: "Open project", exact: true })
         .click();
+      await page
+        .getByRole("button", { name: "Choose folder", exact: true })
+        .click();
       await page.locator("#folder-path").fill(root);
       await page
         .getByRole("button", { name: "Go to path", exact: true })

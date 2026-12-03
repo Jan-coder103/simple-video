@@ -68,6 +68,19 @@ export function mountPreview(
   let subtitles: ReturnType<typeof captionPages> = [];
   function setSnapshot(next: Project) {
     p = structuredClone(next);
+    // Only the slideshow's private rendering snapshot is reduced; exports retain originals.
+    if (p.slideshow) {
+      const scale = Math.min(1, 1280 / Math.max(p.width, p.height));
+      p.width = Math.max(1, Math.round(p.width * scale));
+      p.height = Math.max(1, Math.round(p.height * scale));
+      if (p.photoOutro)
+        for (const tile of p.photoOutro.tiles) {
+          tile.x *= scale;
+          tile.y *= scale;
+          tile.width *= scale;
+          tile.height *= scale;
+        }
+    }
     for (const track of p.tracks) track.sort((a, b) => a.start - b.start);
     assets = new Map(p.assets.map((a) => [a.id, a]));
     const total = projectDuration(p);
@@ -88,7 +101,7 @@ export function mountPreview(
   canvas.style.maxHeight = "none";
   canvas.style.background = "black";
   const ctx = canvas.getContext("2d")!;
-  const impactShake = shakeGeometry(p.width, p.height);
+  let impactShake = shakeGeometry(p.width, p.height);
   const stage = document.createElement("div");
   stage.className = "preview-stage";
   stage.append(canvas);
@@ -164,6 +177,7 @@ export function mountPreview(
     proxy: boolean;
     used: number;
     error: boolean;
+    decoded?: boolean;
     source?: MediaElementAudioSourceNode;
     gain?: GainNode;
   };
@@ -199,7 +213,11 @@ export function mountPreview(
       r.el.pause();
       r.el.removeAttribute("src");
       r.el.load();
-    } else r.el.removeAttribute("src");
+    } else {
+      r.el.onload = null;
+      r.el.onerror = null;
+      r.el.removeAttribute("src");
+    }
     for (const event of readinessEvents) r.el.removeEventListener(event, wake);
     pool.delete(r.key);
     if (current.get(r.clipId) === r) {
@@ -211,7 +229,9 @@ export function mountPreview(
   function resource(id: string, assetId: string, from: number) {
     const a = assets.get(assetId)!;
     const prepared = a.kind === "video" ? preparedSource(a, from) : null;
-    const key = `${id}/${a.path}/${prepared ? `${prepared.url}/${prepared.epoch}` : "original"}`;
+    const resourceId =
+      p.slideshow && a.kind === "image" ? `slideshow-image/${assetId}` : id;
+    const key = `${resourceId}/${a.path}/${prepared ? `${prepared.url}/${prepared.epoch}` : "original"}`;
     let r = pool.get(key);
     if (!r) {
       const el =
@@ -233,7 +253,17 @@ export function mountPreview(
       pool.set(key, r);
       const created = r;
       for (const event of readinessEvents) el.addEventListener(event, wake);
+      let originalFallback = false;
       el.onerror = () => {
+        if (
+          p.slideshow &&
+          el instanceof HTMLImageElement &&
+          !originalFallback
+        ) {
+          originalFallback = true;
+          el.src = mediaUrl(a.id);
+          return;
+        }
         wake();
         created.error = true;
         if (created.proxy) rejectPreparedSource(a, created.offset);
@@ -242,12 +272,32 @@ export function mountPreview(
         el.preload = "auto";
         el.preservesPitch = false;
       }
+      if (p.slideshow && el instanceof HTMLImageElement) {
+        el.decoding = "async";
+        el.onload = () => {
+          void el
+            .decode()
+            .then(() => {
+              if (!pool.has(key)) return;
+              created.decoded = true;
+              wake();
+            })
+            .catch(() => {
+              created.error = true;
+              wake();
+            });
+        };
+      }
       el.src =
-        prepared?.url ??
-        mediaUrl(a.id) + (a.kind === "video" ? "&proxy=1" : "");
+        p.slideshow && a.kind === "image"
+          ? mediaUrl(a.id).replace("/api/media?", "/api/thumbnail?") +
+            "&preview=1"
+          : (prepared?.url ??
+            mediaUrl(a.id) + (a.kind === "video" ? "&proxy=1" : ""));
       connectAudio(r);
     }
     r.used = ++clock;
+    if (p.slideshow && a.kind === "image") r.clipId = id;
     // Warm the replacement before switching, so a finished proxy does not interrupt playback.
     const old = current.get(id);
     if (
@@ -455,19 +505,31 @@ export function mountPreview(
   }
   const outroImages = new Map<
     string,
-    { src: string; path: string; image: HTMLImageElement }
+    {
+      src: string;
+      path: string;
+      image: HTMLImageElement;
+      decoded?: boolean;
+      error?: boolean;
+    }
   >();
+  function outroUrl(id: string) {
+    return p.slideshow
+      ? mediaUrl(id).replace("/api/media?", "/api/thumbnail?") + "&preview=1"
+      : mediaUrl(id);
+  }
   function preloadPhotoOutro() {
     const tiles = p.photoOutro?.tiles ?? [];
     const ids = new Set(tiles.map((t) => t.assetId));
     for (const [id, resource] of outroImages) {
       if (
         ids.has(id) &&
-        resource.src === mediaUrl(id) &&
+        resource.src === outroUrl(id) &&
         resource.path === assets.get(id)?.path
       )
         continue;
       resource.image.onload = null;
+      resource.image.onerror = null;
       resource.image.removeAttribute("src");
       outroImages.delete(id);
     }
@@ -475,12 +537,51 @@ export function mountPreview(
       if (outroImages.has(assetId)) continue;
       const asset = assets.get(assetId);
       if (!asset) continue;
-      const src = mediaUrl(assetId);
+      const src = outroUrl(assetId);
       const image = new Image();
-      image.onload = wake;
+      const entry = {
+        src,
+        path: asset.path,
+        image,
+        decoded: false,
+        error: false,
+      };
+      outroImages.set(assetId, entry);
+      if (p.slideshow) {
+        image.decoding = "async";
+        image.onload = () => {
+          void image
+            .decode()
+            .then(() => {
+              entry.decoded = true;
+              wake();
+            })
+            .catch(() => {
+              entry.error = true;
+              wake();
+            });
+        };
+        let fallback = false;
+        image.onerror = () => {
+          if (!fallback) {
+            fallback = true;
+            image.src = mediaUrl(assetId);
+          } else {
+            entry.error = true;
+            wake();
+          }
+        };
+      } else image.onload = wake;
       image.src = src;
-      outroImages.set(assetId, { src, path: asset.path, image });
     }
+  }
+  function outroReady(tick: number, ahead = 0) {
+    if (!p.slideshow || !p.photoOutro) return true;
+    const frame = tick / (TICKS / p.fps);
+    if (frame >= p.photoOutro.endFrame) return true;
+    return p.photoOutro.tiles
+      .filter((tile) => tile.showFrame <= frame + ahead * p.fps)
+      .every((tile) => outroImages.get(tile.assetId)?.decoded);
   }
   function drawPhotoOutro(tick: number) {
     const outro = p.photoOutro;
@@ -634,8 +735,18 @@ export function mountPreview(
         continue;
       }
       const { sx, sy, sw, sh, w, h, x, y } = geometry(p, c, a);
-      const rx = el instanceof HTMLVideoElement ? el.videoWidth / a.width : 1,
-        ry = el instanceof HTMLVideoElement ? el.videoHeight / a.height : 1;
+      const rx =
+          el instanceof HTMLVideoElement
+            ? el.videoWidth / a.width
+            : p.slideshow && el instanceof HTMLImageElement
+              ? el.naturalWidth / a.width
+              : 1,
+        ry =
+          el instanceof HTMLVideoElement
+            ? el.videoHeight / a.height
+            : p.slideshow && el instanceof HTMLImageElement
+              ? el.naturalHeight / a.height
+              : 1;
       ctx.save();
       if (!framing || !session.selection.includes(c.id)) {
         ctx.beginPath();
@@ -868,7 +979,12 @@ export function mountPreview(
     tick = Math.min(tick, Math.max(0, endTick - 1));
     const demands: Demand[] = [];
     const until = Math.min(endTick, tick + seconds * TICKS);
-    const nearby = nearbyClips(p.tracks, tick, until);
+    const nearby = p.slideshow
+      ? p.tracks
+          .flat()
+          .filter((c) => c.start + duration(c) > tick && c.start <= until)
+          .slice(0, 12)
+      : nearbyClips(p.tracks, tick, until);
     for (const c of nearby) {
       const end = c.start + duration(c);
       if (end <= tick || c.start > until) continue;
@@ -961,7 +1077,12 @@ export function mountPreview(
         ),
       );
     }
-    return !!el && el.complete && el.naturalWidth > 0;
+    return (
+      !!el &&
+      el.complete &&
+      el.naturalWidth > 0 &&
+      (!p.slideshow || !!current.get(d.id)?.decoded)
+    );
   }
   const pendingPlays = new Set<string>();
   let lastTick = session.playhead;
@@ -997,9 +1118,11 @@ export function mountPreview(
       return;
     }
     if (Math.abs(session.playhead - lastTick) > TICKS * 0.075) gate.reset();
-    let demands = prepare(session.playhead, 2);
+    let demands = prepare(session.playhead, p.slideshow ? 5 : 2);
     const activeDemands = demands.filter((d) => d.active);
-    const currentFrameReady = activeDemands.every((d) => ready(d, false));
+    const currentFrameReady =
+      activeDemands.every((d) => ready(d, false)) &&
+      outroReady(session.playhead);
     if (
       !session.playing &&
       activeDemands.length &&
@@ -1012,7 +1135,7 @@ export function mountPreview(
     let running = gate.update(
       session.playing,
       currentFrameReady,
-      demands.every((d) => ready(d, true)),
+      demands.every((d) => ready(d, true)) && outroReady(session.playhead, 5),
     );
     if (running && wasRunning) {
       const candidate = Math.min(
@@ -1021,7 +1144,10 @@ export function mountPreview(
             (Math.min(50, Math.max(0, now - last)) * TICKS) / 1000,
         ),
         next = prepare(candidate, 0.12, false);
-      if (next.filter((d) => d.active).every((d) => ready(d, false))) {
+      if (
+        next.filter((d) => d.active).every((d) => ready(d, false)) &&
+        outroReady(candidate)
+      ) {
         session.playhead = candidate;
         demands = next;
       } else {
@@ -1066,13 +1192,19 @@ export function mountPreview(
       if (r?.error && !r.proxy)
         previewErrors.add(assets.get(r.assetId)?.name ?? "source");
     }
+    if (p.slideshow)
+      for (const [id, entry] of outroImages) {
+        if (entry.error)
+          previewErrors.add(assets.get(id)?.name ?? "photo grid image");
+      }
     if (previewErrors.size) {
       session.playing = false;
       gate.reset();
     }
     bufferStatus.hidden = !gate.buffering && !previewErrors.size;
-    bufferStatus.textContent =
-      "Buffering… Waiting for up to 2 seconds ahead. Pause cancels automatic resume.";
+    bufferStatus.textContent = p.slideshow
+      ? "Preparing preview… Loading and decoding upcoming images. Playback resumes automatically; pause to cancel."
+      : "Buffering… Waiting for up to 2 seconds ahead. Pause cancels automatic resume.";
     if (previewErrors.size)
       bufferStatus.textContent =
         "Preview unavailable for " +
@@ -1101,7 +1233,10 @@ export function mountPreview(
       if (!keep.has(id)) colorFrames.delete(id);
     last = now;
     lastTick = session.playhead;
-    draw(demands.filter((d) => d.active).every((d) => ready(d, false)));
+    draw(
+      demands.filter((d) => d.active).every((d) => ready(d, false)) &&
+        outroReady(session.playhead),
+    );
     if (session.playing) wake();
   }
   function mount(
@@ -1113,6 +1248,7 @@ export function mountPreview(
     parent = nextParent;
     options = nextOptions;
     setSnapshot(nextProject);
+    impactShake = shakeGeometry(p.width, p.height);
     mediaUrl = nextUrl;
     if (!options.onTransform) {
       stage.classList.remove("move-tool");
@@ -1131,10 +1267,21 @@ export function mountPreview(
     if (p.music) clips.set("music", p.music.assetId);
     for (const r of pool.values())
       if (
-        clips.get(r.clipId) !== r.assetId ||
-        assets.get(r.assetId)?.path !== r.path
+        (p.slideshow && r.el instanceof HTMLImageElement
+          ? !assets.has(r.assetId)
+          : clips.get(r.clipId) !== r.assetId) ||
+        assets.get(r.assetId)?.path !== r.path ||
+        (p.slideshow && r.error)
       )
         release(r);
+    if (p.slideshow) {
+      for (const id of [...current.keys()])
+        if (!clips.has(id)) {
+          current.delete(id);
+          sources.delete(id);
+          gains.delete(id);
+        }
+    }
     last = performance.now();
     if (raf === undefined) raf = requestAnimationFrame(loop);
   }
@@ -1149,6 +1296,7 @@ export function mountPreview(
       fit?.disconnect();
       for (const { image } of outroImages.values()) {
         image.onload = null;
+        image.onerror = null;
         image.removeAttribute("src");
       }
       outroImages.clear();

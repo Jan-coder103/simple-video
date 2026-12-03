@@ -57,11 +57,14 @@ test("images workstation imports, numbers, clears prefix, persists, loops previe
     await page
       .getByRole("button", { name: "Images to video edit", exact: true })
       .click();
+    await page.getByRole("tab", { name: "Export", exact: true }).click();
     const go = page.getByRole("button", {
       name: "Go — choose output folder and export",
       exact: true,
     });
     await expect(go).toBeDisabled();
+    await page.getByRole("tab", { name: "Import and sort" }).click();
+
     const buffer = await fs.readFile(source);
     await page.getByLabel("Choose images", { exact: true }).setInputFiles(
       ["10.png", "2.png", "1.png"].map((name) => ({
@@ -130,12 +133,18 @@ test("images workstation imports, numbers, clears prefix, persists, loops previe
       page.getByRole("button", { name: "Order 10.png", exact: true }),
     ).toBeFocused();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await page
       .getByRole("combobox", { name: "Time per image", exact: true })
       .selectOption("1");
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3", { exact: true }).setInputFiles(music);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await page.getByRole("tab", { name: "Export", exact: true }).click();
     await expect(go).toBeEnabled();
+    await page.getByRole("tab", { name: "Import and sort" }).click();
+
     // Reject oversized batches without partially importing them.
     await page.getByLabel("Choose images", { exact: true }).setInputFiles(
       Array.from({ length: 97 }, (_, i) => ({
@@ -156,16 +165,23 @@ test("images workstation imports, numbers, clears prefix, persists, loops previe
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Choose folder", exact: true })
+      .click();
     await folder(page, projectPath);
     await expect(
-      page.getByRole("heading", { name: "Images to video edit", exact: true }),
+      page.getByRole("tab", { name: "Import and sort", exact: true }),
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Finishing" }).click();
+
     await expect(
       page.getByRole("combobox", { name: "Time per image" }),
     ).toHaveValue("1");
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await expect(
       page.getByRole("button", { name: "Order 2.png", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("tab", { name: "Export", exact: true }).click();
     await page.locator("[data-playback]").click();
     await expect
       .poll(
@@ -280,7 +296,10 @@ test("beat sync analyzes an MP3, persists, falls back on replacement and hands o
 
     const sync = page.getByRole("checkbox", { name: "Sync to beat" });
     const beatStatus = page.locator("[data-beat-status]");
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(sync).toBeDisabled();
+    await page.getByRole("tab", { name: "Import and sort" }).click();
+
     const images = await fs.readFile(source);
     await page.getByLabel("Choose images", { exact: true }).setInputFiles(
       ["1.png", "2.png", "3.png", "4.png"].map((name) => ({
@@ -290,10 +309,13 @@ test("beat sync analyzes an MP3, persists, falls back on replacement and hands o
       })),
     );
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await page
       .getByRole("combobox", { name: "Time per image" })
       .selectOption("1");
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3").setInputFiles(music);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(sync).toBeEnabled();
     await sync.check();
     await expect(beatStatus).toContainText("Beat sync on");
@@ -312,16 +334,24 @@ test("beat sync analyzes an MP3, persists, falls back on replacement and hands o
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Choose folder", exact: true })
+      .click();
     await folder(page, projectPath);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(sync).toBeChecked();
     await expect(beatStatus).toContainText("Beat sync on");
 
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3").setInputFiles(noBeat);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(beatStatus).toContainText("Using the fixed time preset");
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
     expect(starts(await read())).toEqual([0, 30000, 60000, 90000]);
 
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3").setInputFiles(music);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(beatStatus).toContainText("Beat sync on");
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
     expect(starts(await read())).toEqual(synced);
@@ -388,14 +418,20 @@ test("drop effects work without beat sync, match the preview frame and reanalyze
     const flash = page.getByRole("checkbox", { name: "Drop flashes" });
     const shake = page.getByRole("checkbox", { name: "Drop screen shake" });
     const status = page.locator("[data-impact-status]");
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(flash).toBeDisabled();
     await expect(shake).not.toBeChecked();
+    await page.getByRole("tab", { name: "Import and sort" }).click();
+
     await page.getByLabel("Choose images").setInputFiles(source);
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await page
       .getByRole("combobox", { name: "Time per image" })
       .selectOption("5");
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3").setInputFiles(music);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(flash).toBeEnabled();
     await flash.check();
     await expect(status).toContainText("1 music accent");
@@ -442,11 +478,17 @@ test("drop effects work without beat sync, match the preview frame and reanalyze
     await page
       .getByRole("button", { name: "Open project", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Choose folder", exact: true })
+      .click();
     await folder(page, projectPath);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(flash).toBeChecked();
     await expect(shake).toBeChecked();
     await expect(status).toContainText("1 music accent");
+    await page.getByRole("tab", { name: "Import and sort" }).click();
     await page.getByLabel("Choose MP3").setInputFiles(flat);
+    await page.getByRole("tab", { name: "Finishing" }).click();
     await expect(status).toContainText("No strong music accents");
     await expect(page.locator("header [role=status]")).toHaveText("Saved");
     expect((await read()).impactEffects).toBeUndefined();
