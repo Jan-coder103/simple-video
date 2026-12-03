@@ -1,0 +1,149 @@
+/* Standalone converter chrome: scoped to keep all editor workstations unchanged. */
+.converter-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #12171c;
+}
+.converter-page .converter-header {
+  height: 54px;
+  min-height: 54px;
+  padding: 0 16px;
+  gap: 24px;
+  background: #1b252e;
+}
+.converter-page .converter-header .brand { display: flex; align-items: center; }
+.converter-page .brand-lockup { font-size: 17px; gap: 7px; }
+.converter-page .logo-mark { width: 32px; height: 32px; }
+.converter-page .converter-header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.converter-page button,
+.converter-page .file-label {
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: 6px;
+}
+.converter-page .converter {
+  flex: 1;
+  display: flex;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 16px !important;
+}
+.converter-page .convert-grid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  margin: 0;
+}
+.converter-page .source-drop,
+.converter-page .convert-settings {
+  min-width: 0;
+  border: 1px solid #34414a;
+  border-radius: 8px;
+  padding: 16px;
+  background: #192128;
+}
+.converter-page .source-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.converter-page .source-drop.drag-over {
+  border-color: #a4e7cf;
+  background: #233832;
+}
+.converter-page .source-drop h2,
+.converter-page .convert-settings h2 {
+  font-size: 14px;
+  letter-spacing: 0;
+  margin: 0 0 8px;
+}
+.converter-page .source-drop > p { font-size: 12px; margin: 0 0 12px; }
+.converter-page .source-drop .file-label { margin: 0 0 16px; }
+.converter-page #video-preview {
+  flex: 1;
+  width: 100%;
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #080d10;
+  border: 1px solid #2a353e;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.converter-page .converter-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: #9babb8;
+  font-size: 13px;
+}
+.converter-page .converter-empty svg { color: #61717e; }
+.converter-page .converter-empty small { max-width: 300px; }
+.converter-page #video-preview video,
+.converter-page #video-preview img {
+  display: block;
+  width: 100%;
+  max-height: 65dvh;
+  object-fit: contain;
+  margin: 0;
+  border-radius: 0;
+}
+.converter-page #video-preview:has(img) { flex-direction: column; }
+.converter-page #video-preview .format-hint { padding: 0 12px; }
+.converter-page #source-info { margin: 12px 0 0; }
+.converter-page #source-info:empty { display: none; }
+.converter-page .convert-settings label {
+  gap: 6px;
+  margin: 12px 0;
+  font-size: 12px;
+  color: #a9b8c2;
+}
+.converter-page input,
+.converter-page select {
+  min-width: 0;
+  width: 100%;
+  padding: 7px 8px;
+  font-size: 12px;
+  border-color: #46545f;
+}
+.converter-page .format-hint { margin: 8px 0; line-height: 1.5; }
+.converter-page #output-path { overflow-wrap: anywhere; }
+.converter-page .convert-settings button#convert {
+  margin: 12px 0;
+  background: #a4e7cf;
+  color: #122a22;
+  border: 1px solid #a4e7cf;
+}
+.converter-page .convert-settings button#convert:enabled:hover { background: #b8f1dd; }
+.converter-page #conversion-message { font-size: 12px; }
+.converter-page .converter-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 20px;
+  border-top: 1px solid #34414a;
+  color: #a9b8c2;
+  font-size: 11px;
+  line-height: 14px;
+}
+@media (max-width: 760px) {
+  .converter-page .convert-grid { grid-template-columns: minmax(0, 1fr); }
+  .converter-page .converter { padding: 12px !important; }
+  .converter-page .converter-header { padding: 0 12px; gap: 14px; }
+  .converter-page .brand-lockup > span { display: none; }
+  .converter-page .converter-footer { flex-wrap: wrap; padding: 6px 12px; }
+}
