@@ -5,6 +5,7 @@ import {
   previewPreparationStatus,
 } from "./preview-cache";
 import { correctPixels, hasColor, type ColorCorrection } from "./color";
+import { PHOTO_OUTRO_COLOR, photoCrop } from "./photo-outro";
 import { fadeLevel } from "./fades";
 import { PlaybackGate, coversBuffer } from "./playback";
 import { nearbyClips, geometry } from "./composition";
@@ -19,6 +20,7 @@ import { session, previewChanges } from "./session";
 import { mixGain } from "./audio";
 let sharedAudio: AudioContext | null = null;
 type PreviewOptions = {
+  range?: { from: number; to: number };
   onPosition?: (tick: number) => void;
   onSelect?: (id: string) => void;
   colorForClip?: (clip: Clip) => ColorCorrection | undefined;
@@ -52,12 +54,15 @@ export function mountPreview(
   releasePreview();
   let assets: Map<string, Project["assets"][number]>;
   let endTick = 0;
+  let startTick = 0;
   let projectGain = 1;
   function setSnapshot(next: Project) {
     p = structuredClone(next);
     for (const track of p.tracks) track.sort((a, b) => a.start - b.start);
     assets = new Map(p.assets.map((a) => [a.id, a]));
-    endTick = projectDuration(p);
+    const total = projectDuration(p);
+    endTick = Math.max(0, Math.min(total, options.range?.to ?? total));
+    startTick = Math.max(0, Math.min(endTick, options.range?.from ?? 0));
     projectGain = mixGain(p);
   }
   setSnapshot(p);
@@ -84,7 +89,7 @@ export function mountPreview(
   play.dataset.playback = "true";
   const seek = document.createElement("input");
   seek.type = "range";
-  seek.min = "0";
+  seek.min = String(startTick);
   seek.max = String(endTick);
   seek.step = String(TICKS / 30);
   seek.value = String(session.playhead);
@@ -276,7 +281,8 @@ export function mountPreview(
   }
   const toggle = () => {
     session.playing = !session.playing;
-    if (session.playing && session.playhead >= endTick) session.playhead = 0;
+    if (session.playing && session.playhead >= endTick)
+      session.playhead = startTick;
     if (session.playing) void initAudio();
     if (
       play.getAttribute("aria-label") !== (session.playing ? "Pause" : "Play")
@@ -308,8 +314,8 @@ export function mountPreview(
       ? Math.round(session.playhead / step) * step + ticks
       : session.playhead + ticks;
     session.playhead = Math.max(
-      0,
-      Math.min(Math.max(0, endTick - step), target),
+      startTick,
+      Math.min(Math.max(startTick, endTick - step), target),
     );
     gate.reset();
   }
@@ -382,7 +388,14 @@ export function mountPreview(
   let transforming = false;
   const transformBoxes = new Map<string, HTMLDivElement>();
   const cornerNames = ["top-left", "top-right", "bottom-left", "bottom-right"];
+  // Paint the outro at the final overlay pass, before any text overlays.
+  let pendingPhotoTick: number | undefined;
   function updateTransformBoxes(enabled: boolean) {
+    if (pendingPhotoTick !== undefined) {
+      const photoTick = pendingPhotoTick;
+      pendingPhotoTick = undefined;
+      if (!enabled) drawPhotoOutro(photoTick);
+    }
     const selected = enabled
       ? activeGeometry.filter((box) => session.selection.includes(box.id))
       : [];
@@ -426,6 +439,67 @@ export function mountPreview(
       element.style.height = box.h * screenScale + "px";
     }
   }
+  const outroImages = new Map<
+    string,
+    { src: string; path: string; image: HTMLImageElement }
+  >();
+  function preloadPhotoOutro() {
+    const tiles = p.photoOutro?.tiles ?? [];
+    const ids = new Set(tiles.map((t) => t.assetId));
+    for (const [id, resource] of outroImages) {
+      if (
+        ids.has(id) &&
+        resource.src === mediaUrl(id) &&
+        resource.path === assets.get(id)?.path
+      )
+        continue;
+      resource.image.onload = null;
+      resource.image.removeAttribute("src");
+      outroImages.delete(id);
+    }
+    for (const { assetId } of tiles) {
+      if (outroImages.has(assetId)) continue;
+      const asset = assets.get(assetId);
+      if (!asset) continue;
+      const src = mediaUrl(assetId);
+      const image = new Image();
+      image.onload = wake;
+      image.src = src;
+      outroImages.set(assetId, { src, path: asset.path, image });
+    }
+  }
+  function drawPhotoOutro(tick: number) {
+    const outro = p.photoOutro;
+    const frame = Math.floor(tick / (TICKS / p.fps));
+    if (!outro || frame < outro.startFrame || frame >= outro.endFrame) return;
+    ctx.fillStyle = PHOTO_OUTRO_COLOR;
+    ctx.fillRect(0, 0, p.width, p.height);
+    for (const tile of outro.tiles) {
+      if (frame < tile.showFrame) continue;
+      const image = outroImages.get(tile.assetId)?.image;
+      const asset = assets.get(tile.assetId);
+      if (!image?.complete || !image.naturalWidth || !asset) continue;
+      const crop = photoCrop(
+        asset.width,
+        asset.height,
+        tile.width,
+        tile.height,
+      );
+      const rx = image.naturalWidth / asset.width;
+      const ry = image.naturalHeight / asset.height;
+      ctx.drawImage(
+        image,
+        crop.x * rx,
+        crop.y * ry,
+        crop.w * rx,
+        crop.h * ry,
+        tile.x,
+        tile.y,
+        tile.width,
+        tile.height,
+      );
+    }
+  }
   const colorFrames = new Map<
     string,
     { canvas: HTMLCanvasElement; key: string }
@@ -435,7 +509,9 @@ export function mountPreview(
     options.onPosition?.(session.playhead);
     updateOverlay();
     seek.value = String(session.playhead);
-    time.textContent = ` ${(session.playhead / TICKS).toFixed(2)} / ${(endTick / TICKS).toFixed(2)} s`;
+    time.textContent = options.range
+      ? ` (${(startTick / TICKS).toFixed(2)}–${(endTick / TICKS).toFixed(2)} s) ${(session.playhead / TICKS).toFixed(2)} s`
+      : ` ${(session.playhead / TICKS).toFixed(2)} / ${(endTick / TICKS).toFixed(2)} s`;
     if (
       play.getAttribute("aria-label") !== (session.playing ? "Pause" : "Play")
     )
@@ -583,6 +659,7 @@ export function mountPreview(
       ctx.restore();
       activeGeometry.push({ id: c.id, x, y, w, h });
     }
+    pendingPhotoTick = tick;
     if (framing) {
       // Dim the workspace beyond the output without hiding the selected source.
       const left = view.x,
@@ -724,7 +801,7 @@ export function mountPreview(
   function prepare(tick: number, seconds: number, commit = true) {
     tick = Math.min(tick, Math.max(0, endTick - 1));
     const demands: Demand[] = [];
-    const until = tick + seconds * TICKS;
+    const until = Math.min(endTick, tick + seconds * TICKS);
     const nearby = nearbyClips(p.tracks, tick, until);
     for (const c of nearby) {
       const end = c.start + duration(c);
@@ -968,9 +1045,9 @@ export function mountPreview(
     nextOptions: PreviewOptions,
   ) {
     parent = nextParent;
+    options = nextOptions;
     setSnapshot(nextProject);
     mediaUrl = nextUrl;
-    options = nextOptions;
     if (!options.onTransform) {
       stage.classList.remove("move-tool");
       updateTransformBoxes(false);
@@ -979,8 +1056,10 @@ export function mountPreview(
       canvas.width = p.width;
       canvas.height = p.height;
     }
+    seek.min = String(startTick);
     seek.max = String(endTick);
     parent.append(stage, controls);
+    preloadPhotoOutro();
     observeLayout();
     const clips = new Map(p.tracks.flat().map((c) => [c.id, c.assetId]));
     if (p.music) clips.set("music", p.music.assetId);
@@ -1002,6 +1081,11 @@ export function mountPreview(
       clearPausedRetry();
       if (raf !== undefined) cancelAnimationFrame(raf);
       fit?.disconnect();
+      for (const { image } of outroImages.values()) {
+        image.onload = null;
+        image.removeAttribute("src");
+      }
+      outroImages.clear();
       for (const r of [...pool.values()]) release(r);
       analyser?.disconnect();
       colorFrames.clear();
@@ -1009,5 +1093,6 @@ export function mountPreview(
       controls.remove();
     },
   };
+  preloadPhotoOutro();
   raf = requestAnimationFrame(loop);
 }

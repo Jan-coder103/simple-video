@@ -1,3 +1,4 @@
+import { mountSlideshowFinishing } from "./slideshow-finishing";
 import { type Project, TICKS } from "./core";
 import {
   buildSlideshow,
@@ -7,6 +8,7 @@ import {
 } from "./slideshow";
 import { mountExport } from "./export";
 type Context = {
+  refresh: () => void;
   project: Project;
   commit: (p: Project) => void;
   importFiles: (files: File[]) => Promise<void>;
@@ -113,6 +115,10 @@ export function mountSlideshow(parent: Element, ctx: Context) {
           slideshow: {
             ...settings,
             selected: settings.selected.filter((id) => id !== a.id),
+            featuredPhotoId:
+              settings.featuredPhotoId === a.id
+                ? undefined
+                : settings.featuredPhotoId,
           },
         }),
       );
@@ -121,6 +127,9 @@ export function mountSlideshow(parent: Element, ctx: Context) {
   }
   if (!images.length)
     grid.textContent = "Drop images here, or use Choose images.";
+  const finish = document.createElement("div");
+  grid.after(finish);
+  mountSlideshowFinishing(finish, ctx);
   for (const control of [select, reset, ...Array.from(inputs)])
     control.disabled = ctx.busy;
   mountExport(

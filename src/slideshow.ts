@@ -1,3 +1,5 @@
+import type { CutVariant } from "./slideshow-beats";
+import { planPhotoOutro } from "./photo-outro";
 import { newClip, TICKS, validate, type Project, type Asset } from "./core";
 import { slideshowFrames, type BeatGrid } from "./slideshow-beats";
 export const imageDurations = [0.5, 1, 2, 3, 5] as const;
@@ -5,6 +7,9 @@ export type Slideshow = {
   seconds: number;
   selected: string[];
   musicId?: string;
+  cutVariant?: CutVariant;
+  photoGrid?: boolean;
+  featuredPhotoId?: string;
   beatSync?: boolean;
   beatGrid?: BeatGrid;
 };
@@ -40,8 +45,19 @@ export function buildSlideshow(p: Project): Project {
     images.length,
     s.seconds,
     s.beatSync && s.musicId ? s.beatGrid : undefined,
+    s.cutVariant,
   );
   const frameTicks = TICKS / 30;
+  if (s.photoGrid)
+    n.photoOutro = planPhotoOutro(
+      images,
+      s.featuredPhotoId,
+      n.width,
+      n.height,
+      edges.at(-1)!,
+      s.musicId ? s.beatGrid : undefined,
+    );
+  else delete n.photoOutro;
   n.tracks = [
     images.map((a, i) => ({
       ...newClip(a),

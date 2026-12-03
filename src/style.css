@@ -1221,6 +1221,29 @@ dialog canvas {
   gap: 6px;
   align-self: center;
 }
+.slideshow-finishing {
+  margin: 14px 0;
+  border: 1px solid #46545f;
+  border-radius: 12px;
+  padding: 12px;
+}
+.slideshow-finishing label[hidden] {
+  display: none;
+}
+.cut-comparison {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.cut-comparison h2 {
+  margin-top: 0;
+}
+.cut-comparison [data-style][aria-pressed="true"] {
+  border-color: #9ce8d0;
+}
+.cut-comparison [data-comparison-preview] {
+  margin: 10px 0;
+}
 .slideshow-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

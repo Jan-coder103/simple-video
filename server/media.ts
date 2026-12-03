@@ -1,5 +1,6 @@
 import { targetById, encodingArgs } from "./formats";
 import { colorFilter } from "../src/color";
+import { PHOTO_OUTRO_COLOR, photoCrop } from "../src/photo-outro";
 import { geometry } from "../src/composition";
 import { spawn } from "node:child_process";
 import {
@@ -175,6 +176,34 @@ export async function exportProject(
       `[${i}:a]atrim=duration=${(m.sourceOut - m.sourceIn) / TICKS},asetpts=PTS-STARTPTS,aresample=48000,volume=${m.volume}${musicFades},adelay=${Math.round((m.start / TICKS) * 1000)}:all=1[amusic]`,
     );
     sounds.push("[amusic]");
+    i++;
+  }
+
+  const outro = p.photoOutro;
+  const outroEnd = Math.min(outro?.endFrame ?? 0, Math.ceil(total * 30));
+  if (outro && outro.startFrame < outroEnd) {
+    const visible = (start: number) =>
+      `gte(round(t*30),${start})*lt(round(t*30),${outroEnd})`;
+    filters.push(
+      `[${base}]drawbox=x=0:y=0:w=iw:h=ih:c=0x${PHOTO_OUTRO_COLOR.slice(1)}:t=fill:enable='${visible(outro.startFrame)}'[outrobase]`,
+    );
+    base = "outrobase";
+    for (const tile of outro.tiles) {
+      if (tile.showFrame >= outroEnd) break;
+      const asset = p.assets.find((a) => a.id === tile.assetId)!;
+      const crop = photoCrop(
+        asset.width,
+        asset.height,
+        tile.width,
+        tile.height,
+      );
+      args.push("-i", path.resolve(folder, asset.path));
+      filters.push(
+        `[${i}:v]format=rgba,crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}:exact=1,scale=${tile.width}:${tile.height},setsar=1,loop=loop=-1:size=1:start=0,trim=end_frame=${outroEnd - tile.showFrame},settb=1/30000,setpts=N*1000+${tile.showFrame * 1000}[outroimg${i}]`,
+        `[${base}][outroimg${i}]overlay=x=${tile.x}:y=${tile.y}:format=rgb:enable='${visible(tile.showFrame)}':eof_action=pass[outrotile${i}]`,
+      );
+      base = `outrotile${i++}`;
+    }
   }
   if (sounds.length)
     filters.push(
