@@ -13,6 +13,7 @@ import {
   gapAt,
   snapTick,
   insertClipCopies,
+  snapClipMove,
   History,
   TICKS,
   validate,
@@ -273,5 +274,50 @@ test("duplicate inserts directly right of the clip and shifts following clips", 
       ["duplicate", 3],
       ["next", 6],
     ],
+  );
+});
+
+test("move snapping docks both the left and the right edge of the selection", () => {
+  const p = fixture();
+  const a = p.tracks[0][0]; // 0-10 s
+  p.tracks[1].push({
+    ...structuredClone(a),
+    id: "neighbor",
+    start: 20 * TICKS,
+    sourceOut: 5 * TICKS,
+  }); // 20-25 s
+  const zoom = 70; // threshold is 8/70 s
+  // Right edge (10 s) docks to the neighbor's start (20 s).
+  assert.equal(
+    snapClipMove(p, [a.id], 9.95 * TICKS, 3 * TICKS, zoom),
+    10 * TICKS,
+  );
+  // Right edge docks to the playhead.
+  assert.equal(
+    snapClipMove(p, [a.id], 1.95 * TICKS, 12 * TICKS, zoom),
+    2 * TICKS,
+  );
+  // Left edge still docks to a clip end, here the neighbor's end at 25 s.
+  assert.equal(
+    snapClipMove(p, [a.id], 24.95 * TICKS, 3 * TICKS, zoom),
+    25 * TICKS,
+  );
+  // Beyond the threshold nothing snaps, and the start clamps to zero.
+  assert.equal(
+    snapClipMove(p, [a.id], 9.8 * TICKS, 3 * TICKS, zoom),
+    Math.round(9.8 * TICKS),
+  );
+  assert.equal(snapClipMove(p, [a.id], -5 * TICKS, 3 * TICKS, zoom), 0);
+  // A group snaps by its combined bounds, not by the dragged clip alone.
+  const b = {
+    ...structuredClone(a),
+    id: "grouped",
+    start: 12 * TICKS,
+    sourceOut: 3 * TICKS,
+  };
+  p.tracks[2].push(b); // group bounds 0-15 s
+  assert.equal(
+    snapClipMove(p, [a.id, b.id], 4.95 * TICKS, 3 * TICKS, zoom),
+    5 * TICKS,
   );
 });

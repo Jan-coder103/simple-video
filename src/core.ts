@@ -568,6 +568,51 @@ export function snapTick(
     : Math.max(0, Math.round(tick));
 }
 
+/**
+ * Snap a clip move by either edge of the moving selection: the leftmost
+ * start and the rightmost end both dock to clip edges, the timeline start
+ * and the playhead, whichever is closest within the pixel threshold.
+ */
+export function snapClipMove(
+  p: Project,
+  ids: string[],
+  delta: number,
+  playhead: number,
+  zoom: number,
+) {
+  const moving = p.tracks.flat().filter((c) => ids.includes(c.id));
+  if (!moving.length) return Math.round(delta);
+  const left = Math.min(...moving.map((c) => c.start)),
+    right = Math.max(...moving.map((c) => c.start + duration(c))),
+    threshold = (8 * TICKS) / zoom,
+    edges = [
+      0,
+      playhead,
+      ...p.tracks
+        .flat()
+        .filter((c) => !ids.includes(c.id))
+        .flatMap((c) => [c.start, c.start + duration(c)]),
+    ];
+  let best: { adjustment: number; edge: number } | undefined;
+  for (const edge of edges)
+    for (const [side, bound] of [
+      [0, left],
+      [1, right],
+    ] as const) {
+      const adjustment = edge - (bound + delta);
+      if (Math.abs(adjustment) > threshold || left + delta + adjustment < 0)
+        continue;
+      if (
+        !best ||
+        Math.abs(adjustment) < Math.abs(best.adjustment) ||
+        (Math.abs(adjustment) === Math.abs(best.adjustment) && side < best.edge)
+      )
+        best = { adjustment, edge: side };
+    }
+  const snapped = Math.max(-left, Math.round(delta + (best?.adjustment ?? 0)));
+  return snapped === 0 ? 0 : snapped;
+}
+
 export function removeAsset(p: Project, id: string): Project {
   const n = structuredClone(p);
   if (n.photoOutro?.tiles.some((tile) => tile.assetId === id))

@@ -20,6 +20,7 @@ import {
   removeGap,
   snapTick,
   insertClipCopies,
+  snapClipMove,
   edit,
   newClip,
   type Project,
@@ -693,14 +694,21 @@ export function mountEditor(parent: Element, ctx: Context) {
           if (cancelled) return;
           delta = Math.round(((ev.clientX - x) / session.zoom) * TICKS);
           if (session.snapping)
-            delta =
-              snapTick(
-                (edge === "right" ? c.start + duration(c) : c.start) + delta,
-                p,
-                session.playhead,
-                session.zoom,
-                session.selection,
-              ) - (edge === "right" ? c.start + duration(c) : c.start);
+            delta = edge
+              ? snapTick(
+                  (edge === "right" ? c.start + duration(c) : c.start) + delta,
+                  p,
+                  session.playhead,
+                  session.zoom,
+                  session.selection,
+                ) - (edge === "right" ? c.start + duration(c) : c.start)
+              : snapClipMove(
+                  p,
+                  session.selection,
+                  delta,
+                  session.playhead,
+                  session.zoom,
+                );
           targetTrack = Math.max(
             0,
             Math.min(
