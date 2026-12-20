@@ -12,6 +12,7 @@ import {
   removeGap,
   gapAt,
   snapTick,
+  insertClipCopies,
   History,
   TICKS,
   validate,
@@ -150,4 +151,105 @@ test("mix headroom accounts for overlap rather than unrelated clips", () => {
   assert.equal(mixGain(p), 1);
   p.tracks[1].push({ ...structuredClone(c), id: "overlap", volume: 2 });
   assert.equal(mixGain(p), 1 / 3);
+});
+
+test("paste inserts at the playhead, splits the crossed clip and shifts following clips", () => {
+  const p = fixture();
+  const a = p.tracks[0][0];
+  a.videoFadeIn = TICKS;
+  a.videoFadeOut = TICKS;
+  const following = {
+    ...structuredClone(a),
+    id: "following",
+    start: 10 * TICKS,
+    sourceOut: 4 * TICKS,
+  };
+  delete following.videoFadeIn;
+  delete following.videoFadeOut;
+  p.tracks[0].push(following);
+  p.tracks[1].push({ ...structuredClone(a), id: "other-track" });
+  const copied = {
+    ...structuredClone(a),
+    id: "copied",
+    start: 0,
+    sourceIn: 2 * TICKS,
+    sourceOut: 4 * TICKS,
+    volume: 0.5,
+    crop: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
+  };
+  delete copied.videoFadeIn;
+  delete copied.videoFadeOut;
+  const { project: n, ids } = insertClipCopies(
+    p,
+    [{ clip: copied, track: 0, offset: 0 }],
+    5 * TICKS,
+  );
+  assert.deepEqual(
+    n.tracks[0].map((c) => [
+      c.start / TICKS,
+      (c.start + (c.sourceOut - c.sourceIn) / c.speed) / TICKS,
+    ]),
+    [
+      [0, 5],
+      [5, 7],
+      [7, 12],
+      [12, 16],
+    ],
+  );
+  const inserted = n.tracks[0][1];
+  assert.equal(inserted.id, ids[0]);
+  assert.notEqual(inserted.id, copied.id);
+  assert.equal(inserted.sourceIn, 2 * TICKS);
+  assert.equal(inserted.volume, 0.5);
+  assert.deepEqual(inserted.crop, copied.crop);
+  // The split keeps the original fade-in on the left part and the original
+  // fade-out on the right part; the new cut itself is a hard edit.
+  assert.equal(n.tracks[0][0].videoFadeIn, TICKS);
+  assert.equal(n.tracks[0][0].videoFadeOut, undefined);
+  assert.equal(n.tracks[0][2].videoFadeIn, undefined);
+  assert.equal(n.tracks[0][2].videoFadeOut, TICKS);
+  assert.equal(n.tracks[0][2].sourceIn, 5 * TICKS);
+  // Only the receiving track ripples; the original project is untouched.
+  assert.equal(n.tracks[1][0].start, 0);
+  assert.equal(p.tracks[0].length, 2);
+  assert.equal(p.tracks[0][1].start, 10 * TICKS);
+});
+test("paste in a gap and multi-track copies shift only their own tracks by the block span", () => {
+  const p = fixture();
+  const a = p.tracks[0][0];
+  a.sourceOut = 2 * TICKS;
+  p.tracks[0].push({
+    ...structuredClone(a),
+    id: "later",
+    start: 8 * TICKS,
+  });
+  p.tracks[1].push({
+    ...structuredClone(a),
+    id: "overlay",
+    start: 8 * TICKS,
+  });
+  const { project: n, ids } = insertClipCopies(
+    p,
+    [
+      { clip: structuredClone(a), track: 0, offset: 0 },
+      { clip: structuredClone(a), track: 1, offset: 3 * TICKS },
+    ],
+    4 * TICKS,
+  );
+  assert.equal(ids.length, 2);
+  assert.deepEqual(
+    n.tracks[0].map((c) => c.start / TICKS),
+    [0, 4, 13],
+  );
+  assert.deepEqual(
+    n.tracks[1].map((c) => c.start / TICKS),
+    [7, 13],
+  );
+  assert.throws(() => insertClipCopies(p, [], 0));
+  assert.throws(() =>
+    insertClipCopies(p, [{ clip: a, track: 4, offset: 0 }], 0),
+  );
+  assert.throws(() =>
+    insertClipCopies(p, [{ clip: a, track: 0, offset: 0 }], -1),
+  );
 });

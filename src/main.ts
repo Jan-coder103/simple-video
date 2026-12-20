@@ -36,6 +36,7 @@ import {
   updateClip,
   removeClips,
   removeAsset,
+  insertClipCopies,
 } from "./core";
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const token = document.querySelector<HTMLMetaElement>(
@@ -839,7 +840,7 @@ function render() {
         <h3>Save and export</h3>
         <p>Edits autosave. Save requests an immediate save; newer recovery snapshots can be restored when reopening. If the main project file is missing or unreadable, a valid backup can be restored after confirmation. Keep the whole project folder, including media, when moving or backing up work. Export defaults to AV1/Opus WebM and offers other installed formats in File type. All project exports use original media. Only convert video filetype on the start screen converts a source without a project.</p>
         <h3>Shortcuts</h3>
-        <p>Space: play/pause. Delete: remove selected clips. Ctrl/Command+Z: undo. Ctrl/Command+Shift+Z: redo. Ctrl/Command+S: save. Shift+F10 on a clip: context menu. Escape: cancel a drag or close an unapplied dialog. Editing shortcuts are suppressed while typing or while a dialog is open.</p>`;
+        <p>Space: play/pause. Delete: remove selected clips. Ctrl/Command+Z: undo. Ctrl/Command+Shift+Z: redo. Ctrl/Command+S: save. Ctrl/Command+C: copy the selected clip(s). Ctrl/Command+V: paste at the playhead, shifting following clips on the affected track(s) back. Shift+F10 on a clip: context menu. Escape: cancel a drag or close an unapplied dialog. Editing shortcuts are suppressed while typing or while a dialog is open.</p>`;
       button(
         "Close help",
         () => {
@@ -1383,6 +1384,53 @@ window.addEventListener("keydown", (e) => {
   if (!typing && e.code === "Space") {
     e.preventDefault();
     document.querySelector<HTMLButtonElement>("[data-playback]")?.click();
+  }
+  if (
+    !history.project.slideshow &&
+    tab === "Cut and edit" &&
+    !typing &&
+    (e.ctrlKey || e.metaKey) &&
+    !e.altKey &&
+    !e.shiftKey &&
+    ["c", "v"].includes(e.key.toLowerCase())
+  ) {
+    if (e.key.toLowerCase() === "c") {
+      const copied = history.project.tracks.flatMap((track, trackIndex) =>
+        track
+          .filter((clip) => session.selection.includes(clip.id))
+          .map((clip) => ({ clip, track: trackIndex })),
+      );
+      // Keep native copy for selected page text and when no clip is selected.
+      if (copied.length && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        const earliest = Math.min(...copied.map(({ clip }) => clip.start));
+        session.clipboard = {
+          projectId: history.project.id,
+          clips: copied.map(({ clip, track }) => ({
+            clip: structuredClone(clip),
+            track,
+            offset: clip.start - earliest,
+          })),
+        };
+      }
+    } else if (session.clipboard) {
+      e.preventDefault();
+      try {
+        if (session.clipboard.projectId !== history.project.id)
+          throw Error("The copied clip belongs to another project");
+        const inserted = insertClipCopies(
+          history.project,
+          session.clipboard.clips,
+          session.playhead,
+        );
+        history.commit(inserted.project);
+        session.selection = inserted.ids;
+        session.gap = null;
+        changed();
+      } catch (error) {
+        fail(error);
+      }
+    }
   }
   if (
     !history.project.slideshow &&
