@@ -13,7 +13,7 @@ The UI uses TypeScript DOM code with Vite. Node.js handles filesystem access and
 | Project lifecycle | Seven aspect ratios, two resolutions per ratio, fixed 30 fps, create/open, owned media, autosave, recovery, confirmed backup restoration, relinking |
 | Images to video   | Up to 100 images, click-order grid, uniform duration presets, MP3 repeat/trim, optional beat-synced cuts and drop effects, saved workstation and normal-editor handoff                          |
 | Arrangement       | Four equal-card tracks, insert/reorder, track reassignment, undo, permanent lock after timeline editing                                             |
-| Timeline          | Time-scaled clips, zoom/scroll, playhead, selection/group moves, snapping, cuts, trims, deletion and track-local gap removal                        |
+| Timeline          | Time-scaled clips, zoom/scroll, playhead, selection/group moves, two-edge snapping, cuts, trims, copy/paste and duplicate ripple inserts, deletion and track-local gap removal                        |
 | Framing           | Position, proportional scale, dedicated crop dialog, source-relative crop bounds                                                                    |
 | Color             | Per-instance exposure, contrast, saturation, warm/cool white balance, live sliders, compare, reset, copy/paste                                      |
 | Audio and fades   | Clip volume/mute, one music lane, conservative mix gain, peak meter, independent linear visual/audio fades                                          |
@@ -46,7 +46,9 @@ Four visual tracks are stored in compositing order, with Track 4 above Track 1. 
 | --------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Cut             | Split selected intersecting clips; split all intersecting clips if nothing is selected; ignore existing boundaries |
 | Move/group move | Preserve duration and relative offsets; reject invalid track positions and same-track collisions                   |
-| Snap            | Default on; 8-pixel threshold converted through timeline zoom; target zero, playhead and other clip edges          |
+| Snap            | Default on; 8-pixel threshold converted through timeline zoom; target zero, playhead and other clip edges; moves dock by either selection edge, trims by the dragged edge |
+| Copy/paste      | Ctrl/Command+C copies the selected clip(s) to a session clipboard; Ctrl/Command+V ripple-inserts at the playhead on the copied track(s), splitting a crossed clip and shifting following clips on those tracks only |
+| Duplicate       | Context-menu action ripple-inserts a copy directly right of the clip, shifting following clips on that track        |
 | Trim            | Stay within source bounds and keep a positive duration; following clips remain fixed                               |
 | Delete          | Remove instances, retain assets, leave gaps                                                                        |
 | Delete this gap | Close a bounded gap on the selected visual track only; include leading gaps, exclude the unbounded tail            |
@@ -97,7 +99,7 @@ A shared optional project overlay stores timed words, source choice and style. N
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `src/main.ts`                                                                  | Project shell, setup, import, arrangement, saving/recovery UI, relinking, shortcuts and Help                            |
 | `src/core.ts`                                                                  | Schema/version checks, integer timing, constraints, clip operations and history                                         |
-| `src/session.ts`                                                               | Playhead, selection, playback intention, tool, zoom, scrolling, snapping and selected gap                               |
+| `src/session.ts`                                                               | Playhead, selection, playback intention, tool, zoom, scrolling, snapping, selected gap and clip clipboard                               |
 | `src/editor.ts`, `src/crop.ts`                                                 | Timeline, inspector, sound controls and crop gestures/dialogs                                                           |
 | `src/composition.ts`                                                           | Active layers, source time mapping, crop/scale/position geometry                                                        |
 | `src/color.ts`, `src/fades.ts`, `src/audio.ts`                                 | Shared color operations, fade envelopes and mix gain                                                                    |

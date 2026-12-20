@@ -1,3 +1,4 @@
+import type { CopiedClip } from "./core";
 export const previewChanges = new EventTarget();
 export function invalidatePreview() {
   previewChanges.dispatchEvent(new Event("change"));
@@ -44,4 +45,5 @@ export const session = {
     invalidatePreview();
   },
   gap: null as { track: number; tick: number } | null,
+  clipboard: null as { projectId: string; clips: CopiedClip[] } | null,
 };

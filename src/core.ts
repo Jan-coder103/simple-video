@@ -374,6 +374,88 @@ export function split(p: Project, tick: number, ids: string[] = []) {
   });
   return changed ? n : p;
 }
+export type CopiedClip = { clip: Clip; track: number; offset: number };
+/**
+ * Ripple-insert copies at `tick`. Only the tracks receiving a copy move:
+ * clips starting at or after the insertion point shift by the copied block's
+ * span, and a clip crossing the insertion point is split so its right part
+ * continues after the inserted block. Other tracks, music and captions keep
+ * their timing. Returns the inserted clip ids in copy order.
+ */
+export function insertClipCopies(
+  p: Project,
+  copies: CopiedClip[],
+  tick: number,
+): { project: Project; ids: string[] } {
+  tick = Math.round(tick);
+  if (
+    !copies.length ||
+    tick < 0 ||
+    copies.some(
+      (copy) =>
+        !Number.isInteger(copy.track) ||
+        copy.track < 0 ||
+        copy.track > 3 ||
+        !Number.isInteger(copy.offset) ||
+        copy.offset < 0,
+    )
+  )
+    throw Error("Copy a clip and place the playhead inside the timeline");
+  const span = Math.max(
+    ...copies.map((copy) => copy.offset + duration(copy.clip)),
+  );
+  const ids = copies.map(() => crypto.randomUUID());
+  const project = edit(p, (n) => {
+    for (const track of new Set(copies.map((copy) => copy.track))) {
+      n.tracks[track] = n.tracks[track].flatMap((c) => {
+        const end = c.start + duration(c);
+        if (end <= tick) return [c];
+        if (c.start >= tick) {
+          c.start += span;
+          return [c];
+        }
+        const offset = tick - c.start;
+        const right = {
+          ...structuredClone(c),
+          id: crypto.randomUUID(),
+          start: tick + span,
+        };
+        if (c.imageDuration) {
+          right.imageDuration = c.imageDuration - offset;
+          c.imageDuration = offset;
+        } else {
+          const cut = c.sourceIn + Math.round(offset * c.speed);
+          if (cut <= c.sourceIn || cut >= c.sourceOut)
+            throw Error("Move the playhead to a clip boundary to paste here");
+          right.sourceIn = cut;
+          c.sourceOut = cut;
+        }
+        // The cut becomes a hard edit: the left part keeps only its fade-in,
+        // the right part only its fade-out, each clamped to its new length.
+        delete c.videoFadeOut;
+        delete c.audioFadeOut;
+        delete right.videoFadeIn;
+        delete right.audioFadeIn;
+        if (c.videoFadeIn) c.videoFadeIn = Math.min(c.videoFadeIn, offset);
+        if (c.audioFadeIn) c.audioFadeIn = Math.min(c.audioFadeIn, offset);
+        const rightDuration = duration(right);
+        if (right.videoFadeOut)
+          right.videoFadeOut = Math.min(right.videoFadeOut, rightDuration);
+        if (right.audioFadeOut)
+          right.audioFadeOut = Math.min(right.audioFadeOut, rightDuration);
+        return [c, right];
+      });
+    }
+    copies.forEach((copy, i) => {
+      n.tracks[copy.track].push({
+        ...structuredClone(copy.clip),
+        id: ids[i],
+        start: tick + copy.offset,
+      });
+    });
+  });
+  return { project, ids };
+}
 export function removeClips(p: Project, ids: string[]) {
   return edit(p, (n) => {
     n.tracks = n.tracks.map((t) => t.filter((c) => !ids.includes(c.id)));
@@ -484,6 +566,51 @@ export function snapTick(
   return Math.abs(closest - tick) <= (8 * TICKS) / zoom
     ? closest
     : Math.max(0, Math.round(tick));
+}
+
+/**
+ * Snap a clip move by either edge of the moving selection: the leftmost
+ * start and the rightmost end both dock to clip edges, the timeline start
+ * and the playhead, whichever is closest within the pixel threshold.
+ */
+export function snapClipMove(
+  p: Project,
+  ids: string[],
+  delta: number,
+  playhead: number,
+  zoom: number,
+) {
+  const moving = p.tracks.flat().filter((c) => ids.includes(c.id));
+  if (!moving.length) return Math.round(delta);
+  const left = Math.min(...moving.map((c) => c.start)),
+    right = Math.max(...moving.map((c) => c.start + duration(c))),
+    threshold = (8 * TICKS) / zoom,
+    edges = [
+      0,
+      playhead,
+      ...p.tracks
+        .flat()
+        .filter((c) => !ids.includes(c.id))
+        .flatMap((c) => [c.start, c.start + duration(c)]),
+    ];
+  let best: { adjustment: number; edge: number } | undefined;
+  for (const edge of edges)
+    for (const [side, bound] of [
+      [0, left],
+      [1, right],
+    ] as const) {
+      const adjustment = edge - (bound + delta);
+      if (Math.abs(adjustment) > threshold || left + delta + adjustment < 0)
+        continue;
+      if (
+        !best ||
+        Math.abs(adjustment) < Math.abs(best.adjustment) ||
+        (Math.abs(adjustment) === Math.abs(best.adjustment) && side < best.edge)
+      )
+        best = { adjustment, edge: side };
+    }
+  const snapped = Math.max(-left, Math.round(delta + (best?.adjustment ?? 0)));
+  return snapped === 0 ? 0 : snapped;
 }
 
 export function removeAsset(p: Project, id: string): Project {
