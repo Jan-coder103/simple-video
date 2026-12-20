@@ -253,3 +253,25 @@ test("paste in a gap and multi-track copies shift only their own tracks by the b
     insertClipCopies(p, [{ clip: a, track: 0, offset: 0 }], -1),
   );
 });
+test("duplicate inserts directly right of the clip and shifts following clips", () => {
+  const p = fixture();
+  const a = p.tracks[0][0];
+  a.sourceOut = 3 * TICKS;
+  p.tracks[0].push({ ...structuredClone(a), id: "next", start: 3 * TICKS });
+  const { project: n, ids } = insertClipCopies(
+    p,
+    [{ clip: a, track: 0, offset: 0 }],
+    a.start + 3 * TICKS,
+  );
+  assert.deepEqual(
+    n.tracks[0].map((c) => [
+      c.id === ids[0] ? "duplicate" : c.id,
+      c.start / TICKS,
+    ]),
+    [
+      [a.id, 0],
+      ["duplicate", 3],
+      ["next", 6],
+    ],
+  );
+});

@@ -217,6 +217,16 @@ test("preview and two-track viewport fit the window; clip context menu works wit
     await expect(page.locator(".time-clip")).toHaveCount(3);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(page.locator(".time-clip")).toHaveCount(4);
+    await page.locator(".time-clip").last().click({ button: "right" });
+    await menu
+      .getByRole("menuitem", { name: "Duplicate", exact: true })
+      .click();
+    await expect(page.locator(".time-clip")).toHaveCount(5);
+    await expect(page.locator(".time-clip.selected")).toHaveCount(1);
+    await page.keyboard.press("Control+c");
+    await page.keyboard.press("Control+v");
+    await expect(page.locator(".time-clip")).toHaveCount(6);
+    await expect(page.locator(".time-clip.selected")).toHaveCount(1);
     await page.screenshot({
       path: "test-results/firefox-editor-layout.png",
       fullPage: true,

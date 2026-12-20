@@ -19,6 +19,7 @@ import {
   gapAt,
   removeGap,
   snapTick,
+  insertClipCopies,
   edit,
   newClip,
   type Project,
@@ -594,6 +595,27 @@ export function mountEditor(parent: Element, ctx: Context) {
                 ctx.commit(split(ctx.project(), session.playhead, [c.id])),
             },
             {
+              label: "Duplicate",
+              action: () => {
+                const project = ctx.project();
+                const track = project.tracks.findIndex((clips) =>
+                  clips.some((clip) => clip.id === c.id),
+                );
+                const current = project.tracks[track]?.find(
+                  (clip) => clip.id === c.id,
+                );
+                if (!current) throw Error("Select a clip");
+                const inserted = insertClipCopies(
+                  project,
+                  [{ clip: current, track, offset: 0 }],
+                  current.start + duration(current),
+                );
+                session.selection = inserted.ids;
+                session.gap = null;
+                ctx.commit(inserted.project);
+              },
+            },
+            {
               label: "Delete clip",
               action: () => {
                 session.selection = [];
@@ -820,7 +842,7 @@ export function mountEditor(parent: Element, ctx: Context) {
     if (!c) {
       const hint = document.createElement("p");
       hint.textContent =
-        "Select a clip to crop, trim, change speed or framing. Ctrl-click selects multiple clips. Drag with Hand; use Move in the preview. Right-click a gap to close it.";
+        "Select a clip to crop, trim, change speed or framing. Ctrl-click selects multiple clips. Ctrl+C copies the selection and Ctrl+V pastes it at the playhead. Drag with Hand; use Move in the preview. Right-click a clip to duplicate it or a gap to close it.";
       area.append(hint);
       return;
     }
